@@ -203,6 +203,7 @@ describe('DevToolsActions', () => {
         });
 
         it('should return rate limit error if rate limit is exceeded', async () => {
+            const metricLogSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
             mockedVerifyRateLimit.mockResolvedValueOnce({
                 success: false,
                 limit: 10,
@@ -232,6 +233,17 @@ describe('DevToolsActions', () => {
                 'user-1',
                 { operation: 'dev_tools', reason: 'rate_limit_exceeded' },
             );
+            const rateLimitMetric = {
+                event: 'dev_tools.rate_limit.rejected',
+                action: 'system_command',
+                command: 'add_sales',
+                reason: 'limit_exceeded',
+            };
+            expect(metricLogSpy).toHaveBeenCalledWith(rateLimitMetric);
+            expect(metricLogSpy.mock.calls[1][0]).toEqual(rateLimitMetric);
+            expect(metricLogSpy.mock.calls[1][0]).not.toHaveProperty('actorId');
+            expect(metricLogSpy.mock.calls[1][0]).not.toHaveProperty('ip');
+            metricLogSpy.mockRestore();
         });
 
         it('should audit a failed rate-limit check', async () => {

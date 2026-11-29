@@ -40,7 +40,18 @@ type DevToolsLifecycleLog = {
     durationMs?: number;
 };
 
+type DevToolsMetricLog = {
+    event: 'dev_tools.rate_limit.rejected';
+    action: string;
+    command?: string;
+    reason: 'limit_exceeded';
+};
+
 function logDevToolsLifecycle(event: DevToolsLifecycleLog): void {
+    console.info(event);
+}
+
+function logDevToolsMetric(event: DevToolsMetricLog): void {
     console.info(event);
 }
 
@@ -81,7 +92,7 @@ async function recordUnauthorizedDevToolsAttempt(
  * @returns The authenticated user ID when available after authorization succeeds.
  * @throws If the limiter rejects the request or fails closed.
  */
-async function checkDevToolsRateLimit(): Promise<string | null> {
+async function checkDevToolsRateLimit(action: string, command?: string): Promise<string | null> {
     const clientIp = await getAppClientIp();
     let identifiers: [string, ...string[]] = [`ip:${clientIp}`];
     let userId: string | null = null;
@@ -115,6 +126,12 @@ async function checkDevToolsRateLimit(): Promise<string | null> {
     }
 
     if (!rateLimit.success) {
+        logDevToolsMetric({
+            event: 'dev_tools.rate_limit.rejected',
+            action,
+            ...(command ? { command } : {}),
+            reason: 'limit_exceeded',
+        });
         await queueDevToolsAuditEventAndProcess('UNAUTHORIZED_ACCESS_ATTEMPT', userId, {
             operation: 'dev_tools',
             reason: 'rate_limit_exceeded',
@@ -151,7 +168,7 @@ function createWriteAuthorization(action: string, command?: string): WriteAuthor
     const authorizeWrite = async (): Promise<void> => {
         if (!authorization) {
             authorization = (async () => {
-                userId = await checkDevToolsRateLimit();
+                userId = await checkDevToolsRateLimit(action, command);
                 intentId = await persistDevToolsAuditIntent('ADMIN_ACTION', userId, {
                     operation: action,
                     ...(command ? { command } : {}),
