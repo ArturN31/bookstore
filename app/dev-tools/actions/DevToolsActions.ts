@@ -31,6 +31,19 @@ const COMMAND_REGISTRY: Record<string, service.CommandHandler> = {
     add_books: service.addBooks,
 };
 
+type DevToolsLifecycleLog = {
+    event: 'dev_tools.action.started' | 'dev_tools.action.completed';
+    action: string;
+    command?: string;
+    actorId?: string | null;
+    outcome?: 'success' | 'failure';
+    durationMs?: number;
+};
+
+function logDevToolsLifecycle(event: DevToolsLifecycleLog): void {
+    console.info(event);
+}
+
 async function processDevToolsAuditOutboxBestEffort(): Promise<void> {
     try {
         await processDevToolsAuditOutbox();
@@ -222,6 +235,12 @@ export async function systemCommandAction(
     }
 
     const writeAuthorization = createWriteAuthorization('system_command', command);
+    const startedAt = Date.now();
+    logDevToolsLifecycle({
+        event: 'dev_tools.action.started',
+        action: 'system_command',
+        command,
+    });
     try {
         const supabase = await createAdminClient();
         const result = await handler(supabase, writeAuthorization.authorizeWrite);
@@ -232,10 +251,26 @@ export async function systemCommandAction(
             result.success ? 'success' : 'failure',
             command,
         );
+        logDevToolsLifecycle({
+            event: 'dev_tools.action.completed',
+            action: 'system_command',
+            command,
+            actorId: writeAuthorization.getUserId(),
+            outcome: result.success ? 'success' : 'failure',
+            durationMs: Date.now() - startedAt,
+        });
         revalidatePath('/');
         return result;
     } catch (e: unknown) {
         await recordDevToolsActionOutcome(writeAuthorization, 'system_command', 'failure', command);
+        logDevToolsLifecycle({
+            event: 'dev_tools.action.completed',
+            action: 'system_command',
+            command,
+            actorId: writeAuthorization.getUserId(),
+            outcome: 'failure',
+            durationMs: Date.now() - startedAt,
+        });
         console.error(`[DevTools] Command "${command}" failed:`, e);
         const errorMessage = e instanceof Error ? e.message : 'Operation Failed';
         return { message: errorMessage, success: false };
@@ -264,13 +299,32 @@ export async function fullResetAction(
     }
 
     const writeAuthorization = createWriteAuthorization('full_reset');
+    const startedAt = Date.now();
+    logDevToolsLifecycle({
+        event: 'dev_tools.action.started',
+        action: 'full_reset',
+    });
     try {
         await runFullDatabaseSeed(writeAuthorization.authorizeWrite);
         await recordDevToolsActionOutcome(writeAuthorization, 'full_reset', 'success');
+        logDevToolsLifecycle({
+            event: 'dev_tools.action.completed',
+            action: 'full_reset',
+            actorId: writeAuthorization.getUserId(),
+            outcome: 'success',
+            durationMs: Date.now() - startedAt,
+        });
         revalidatePath('/');
         return { message: 'Full Reset Complete', success: true };
     } catch (error: unknown) {
         await recordDevToolsActionOutcome(writeAuthorization, 'full_reset', 'failure');
+        logDevToolsLifecycle({
+            event: 'dev_tools.action.completed',
+            action: 'full_reset',
+            actorId: writeAuthorization.getUserId(),
+            outcome: 'failure',
+            durationMs: Date.now() - startedAt,
+        });
         console.error('[DevTools] Full reset failed:', error);
         const message = error instanceof Error ? error.message : 'Operation Failed';
         return { message: `Reset Failed: ${message}`, success: false };

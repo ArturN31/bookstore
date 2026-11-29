@@ -622,7 +622,7 @@ The roadmap lists remaining work based on the audited local checkout; implemente
   - [x] Implement and validate the durable outbox, protected worker endpoint, retries, stale-intent recovery, and idempotent delivery; add tests for write failures and recovery.
   - [x] Attempt outbox delivery after DevTools audit events are queued and keep the protected endpoint for manual recovery. Do not configure Vercel Cron: it runs only on production deployments, where DevTools is disabled.
   - [x] Use Supabase `pg_cron` to delete `audit_logs` entries older than 90 days daily at 12:00 UTC; verify scheduled-job registration and retention behavior locally.
-  - [ ] Add structured DevTools command lifecycle logs for start, completion, duration, and outcome; exclude sensitive data.
+  - [x] Add structured DevTools command lifecycle logs for validated commands and full resets via `console.info`; include action, command where applicable, actor ID when known, outcome, and duration, without raw error details.
   - [ ] Add DevTools command metrics for volume, duration, failures, and rate-limit rejections; test emitted measurements.
   - [ ] Add traces for DevTools command execution and relevant database stages; verify timing and error capture.
   - [ ] Configure and test alerts for agreed DevTools failure and audit-delivery conditions.

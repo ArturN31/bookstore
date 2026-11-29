@@ -334,6 +334,7 @@ describe('DevToolsActions', () => {
 
         it('should execute command successfully and revalidate path', async () => {
             const writeSequence: string[] = [];
+            const lifecycleLogSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
             jest.mocked(persistDevToolsAuditIntent).mockImplementationOnce(async () => {
                 writeSequence.push('audit-intent');
                 return 'audit-intent-1';
@@ -379,6 +380,23 @@ describe('DevToolsActions', () => {
             ).toBeGreaterThan(
                 jest.mocked(completeDevToolsAuditIntent).mock.invocationCallOrder[0],
             );
+            expect(lifecycleLogSpy).toHaveBeenCalledTimes(2);
+            expect(lifecycleLogSpy.mock.calls[0][0]).toEqual({
+                event: 'dev_tools.action.started',
+                action: 'system_command',
+                command: 'add_sales',
+            });
+            expect(lifecycleLogSpy.mock.calls[1][0]).toEqual(
+                expect.objectContaining({
+                    event: 'dev_tools.action.completed',
+                    action: 'system_command',
+                    command: 'add_sales',
+                    actorId: 'user-1',
+                    outcome: 'success',
+                    durationMs: expect.any(Number),
+                }),
+            );
+            lifecycleLogSpy.mockRestore();
         });
 
         it('should preserve command success when opportunistic outbox processing fails', async () => {
@@ -448,6 +466,7 @@ describe('DevToolsActions', () => {
         });
 
         it('should audit a command handler failure response', async () => {
+            const lifecycleLogSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
             jest.mocked(service.addSales).mockResolvedValueOnce({
                 message: 'Seed failed',
                 success: false,
@@ -468,6 +487,18 @@ describe('DevToolsActions', () => {
                     outcome: 'failure',
                 }),
             );
+            expect(lifecycleLogSpy).toHaveBeenCalledTimes(2);
+            const completionEvent = lifecycleLogSpy.mock.calls[1][0] as Record<string, unknown>;
+            expect(completionEvent).toEqual(
+                expect.objectContaining({
+                    event: 'dev_tools.action.completed',
+                    outcome: 'failure',
+                    durationMs: expect.any(Number),
+                }),
+            );
+            expect(completionEvent).not.toHaveProperty('error');
+            expect(completionEvent).not.toHaveProperty('message');
+            lifecycleLogSpy.mockRestore();
         });
 
         it('should not rate limit an invalid command', async () => {
@@ -619,6 +650,7 @@ describe('DevToolsActions', () => {
         });
 
         it('should successfully run full reset and revalidate path', async () => {
+            const lifecycleLogSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
             jest.mocked(runFullDatabaseSeed).mockImplementationOnce(async (authorizeWrite) => {
                 await authorizeWrite?.();
                 return { success: true };
@@ -643,6 +675,21 @@ describe('DevToolsActions', () => {
                     outcome: 'success',
                 }),
             );
+            expect(lifecycleLogSpy).toHaveBeenCalledTimes(2);
+            expect(lifecycleLogSpy.mock.calls[0][0]).toEqual({
+                event: 'dev_tools.action.started',
+                action: 'full_reset',
+            });
+            expect(lifecycleLogSpy.mock.calls[1][0]).toEqual(
+                expect.objectContaining({
+                    event: 'dev_tools.action.completed',
+                    action: 'full_reset',
+                    actorId: 'user-1',
+                    outcome: 'success',
+                    durationMs: expect.any(Number),
+                }),
+            );
+            lifecycleLogSpy.mockRestore();
         });
 
         it('should block a reset when the active database differs from the allowed target', async () => {
