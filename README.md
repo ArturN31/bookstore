@@ -624,8 +624,8 @@ The roadmap lists remaining work based on the audited local checkout; implemente
   - [x] Use Supabase `pg_cron` to delete `audit_logs` entries older than 90 days daily at 12:00 UTC; verify scheduled-job registration and retention behavior locally.
   - [x] Add structured DevTools command lifecycle logs for validated commands and full resets via `console.info`; include action, command where applicable, actor ID when known, outcome, and duration, without raw error details.
   - [x] Reuse structured lifecycle events for command volume, duration, and outcomes, and emit a low-cardinality rate-limit rejection event without actor/IP data; test emitted events. Metrics are development-console signals, not persistent aggregates or a dashboard.
-  - [ ] Add traces for DevTools command execution and relevant database stages; verify timing and error capture.
-  - [ ] Configure and test alerts for agreed DevTools failure and audit-delivery conditions.
+  - [x] Defer distributed tracing for the personal, development-only DevTools: existing lifecycle logs already capture action duration/outcome, and there is no tracing backend. Revisit stage-level diagnostics if troubleshooting needs arise.
+  - [x] Defer automated DevTools alerts for this personal, development-only project; failures are logged to the console and audit delivery can be inspected or manually recovered through the protected endpoint. Revisit if DevTools becomes an always-on service or an alerting channel is added.
 
 - [ ] Complete DevTools accessibility and mobile verification.
   - [ ] Assess DevTools keyboard navigation, focus behavior, accessible names, status announcements, and contrast; record actionable findings.
