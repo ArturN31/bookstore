@@ -108,7 +108,7 @@ export async function completeDevToolsAuditIntent(
         ...asMetadata(intent.metadata),
         ...asMetadata(metadata),
     };
-    let lastError: Error | undefined;
+    let lastError = new Error('DevTools audit intent could not be completed.');
 
     for (let attempt = 0; attempt < 3; attempt++) {
         const { data, error } = await supabase
@@ -131,7 +131,7 @@ export async function completeDevToolsAuditIntent(
         if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
     }
 
-    throw new Error(`DevTools audit outcome could not be queued: ${lastError?.message}`);
+    throw new Error(`DevTools audit outcome could not be queued: ${lastError.message}`);
 }
 
 const recoverStaleIntents = async (): Promise<number> => {
