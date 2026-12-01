@@ -43,7 +43,7 @@ export const LiveTelemetry = async () => {
                                 className={`mr-4 w-1.5 ${table.color} transition-all group-hover:w-3`}
                             />
                             <div className="relative z-20 flex flex-col">
-                                <span className="text-[9px] font-black tracking-[0.2em] text-slate-400 uppercase">
+                                <span className="text-[9px] font-black tracking-[0.2em] text-slate-600 uppercase">
                                     Instance_{i.toString().padStart(2, '0')}
                                 </span>
                                 <span className="text-gunmetal text-xs font-bold tracking-tight uppercase">

@@ -10,7 +10,9 @@ export function SystemLog() {
 
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({
-            behavior: 'smooth',
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                ? 'auto'
+                : 'smooth',
             block: 'nearest',
         });
     };
@@ -37,7 +39,7 @@ export function SystemLog() {
                 <div className="flex items-center gap-4">
                     <button
                         onClick={() => clearSysLog()}
-                        className="cursor-pointer text-[9px] font-black tracking-widest text-slate-400 uppercase transition-colors hover:text-white"
+                        className="cursor-pointer text-[9px] font-black tracking-widest text-slate-300 uppercase transition-colors hover:text-white"
                     >
                         [ Clear_Buffer ]
                     </button>
@@ -47,7 +49,13 @@ export function SystemLog() {
                 </div>
             </div>
 
-            <div className="scrollbar-hide flex-1 space-y-2 overflow-y-auto bg-black/95 p-4">
+            <div
+                role="region"
+                aria-label="System log"
+                aria-live="off"
+                tabIndex={0}
+                className="scrollbar-hide flex-1 space-y-2 overflow-y-auto bg-black/95 p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow"
+            >
                 {logs.length === 0 && (
                     <div className="animate-pulse text-[10px] text-emerald-500/75 italic">
                         {`> KERNEL: SYSTEM_IDLE...`}
@@ -61,7 +69,7 @@ export function SystemLog() {
                             index === logs.length - 1 ? 'log-entry-new' : ''
                         }`}
                     >
-                        <span className="shrink-0 font-bold text-slate-600">[{log.timestamp}]</span>
+                        <span className="shrink-0 font-bold text-slate-300">[{log.timestamp}]</span>
                         <span
                             className={`font-black tracking-tight break-all uppercase ${
                                 log.type === 'error'

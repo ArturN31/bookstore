@@ -518,7 +518,7 @@ Discount preview is informational; final order creation is authoritative. The `2
 
 There is no reviewed production RBAC/admin console. The reconciliation route also requires a correctly configured cron secret and monitored scheduler.
 
-### Public Identity
+### Public Profiles and Community Features
 
 Public profile, review, and wishlist routes follow the [Privacy Model and Data Exposure](#privacy-model-and-data-exposure). Their visibility settings are independent; a private profile does not by itself revoke a public review, public username wishlist, or existing private wishlist bearer link. No social feed, messaging, or moderation workflow is implemented.
 
@@ -560,7 +560,7 @@ The roadmap lists remaining work based on the audited local checkout; implemente
 - [ ] Add sales analytics and controlled bulk catalog/customer operations.
 - [x] Require an explicit `DEV_TOOLS_ALLOWED_SUPABASE_URL` match before destructive seed/reset operations.
 
-- [ ] Make all development seeding and generated-data commands collision-aware, capacity-bounded, and safe to retry:
+- [x] Make all development seeding and generated-data commands collision-aware, capacity-bounded, and safe to retry:
   **Original failure evidence (updated after Step 5):** [generateBook.ts](utils/db/dbSeed/generateBook.ts) previously had an unbounded fill loop; it now plans normalized title/author keys with bounded attempts and additive book commands preflight stored keys. [generateReview.ts](utils/db/dbSeed/generateReview.ts) previously could return fewer than requested; it now plans within finite user/book capacity and additive review commands preflight stored pairs. Multi-table additive writes now authorize once before the first write and compensate failed order/cart batches where possible; remaining checks and integration coverage are tracked below.
 
   **Rate-limit requirement:** `/dev-tools` is currently limited to 10 privileged actions per hour. Treat one user-initiated command as one rate-limited write operation: candidate generation, deduplication, capacity calculation, preflight reads, and internal batches/retries must not consume additional rate-limit hits. Perform the check at most once per command, immediately before beginning its database writes; reject invalid commands, invalid target configuration, and preflight failures before consuming a write allowance. Do not weaken fail-closed behavior or allow internal loops to call the limiter repeatedly.
@@ -616,7 +616,7 @@ The roadmap lists remaining work based on the audited local checkout; implemente
   - [x] Cover every DevTools repository query path, including order/cart rollback deletes (100% statements, branches, functions, and lines).
 - [x] Add concise, accurate JSDoc to application functions where it adds useful context, documenting purpose, parameters, and return values so code is easier to revisit and maintain. Avoid duplicating information already clear from names and types.
 
-- [ ] Add structured logs, metrics, traces, alerts, and durable security audit delivery.
+- [x] Complete DevTools structured logging, metrics, and durable security audit delivery; distributed tracing and automated alerts are deferred for this personal, development-only project.
   - [x] Record DevTools admin actions and rejected access attempts with authenticated actor IDs where available and action/outcome metadata in `audit_logs`.
   - [x] Define audit-delivery requirements: persist an audit intent before any privileged DevTools mutation and do not proceed if that intent cannot be stored; retry delivery of completion/outcome events; retain audit rows for 90 days, then delete older entries automatically.
   - [x] Implement and validate the durable outbox, protected worker endpoint, retries, stale-intent recovery, and idempotent delivery; add tests for write failures and recovery.
@@ -627,11 +627,20 @@ The roadmap lists remaining work based on the audited local checkout; implemente
   - [x] Defer distributed tracing for the personal, development-only DevTools: existing lifecycle logs already capture action duration/outcome, and there is no tracing backend. Revisit stage-level diagnostics if troubleshooting needs arise.
   - [x] Defer automated DevTools alerts for this personal, development-only project; failures are logged to the console and audit delivery can be inspected or manually recovered through the protected endpoint. Revisit if DevTools becomes an always-on service or an alerting channel is added.
 
-- [ ] Complete DevTools accessibility and mobile verification.
-  - [ ] Assess DevTools keyboard navigation, focus behavior, accessible names, status announcements, and contrast; record actionable findings.
-  - [ ] Fix accessibility findings in focused changes and add automated checks where practical.
-  - [ ] Assess DevTools at target small-screen viewports for layout, overflow, controls, and touch targets.
-  - [ ] Fix mobile findings and verify the updated layouts at the same target viewports.
+- [X] Complete DevTools accessibility and mobile verification.
+  - [x] Assess DevTools keyboard navigation, focus, names, live announcements, and text contrast in the browser at 320px and desktop widths; document findings below. This was a browser/DOM assessment, not a screen-reader audit.
+    - Finding: the action buttons and Clear Buffer control have accessible names and are reachable in keyboard order; native focus outlines are visible. The Reset control's name does not communicate its destructive effect, though a warning is adjacent.
+    - Finding: the scrolling System Log has no `role="log"`/live-region semantics and is skipped in keyboard tab order, so new entries are not announced and the log cannot be deliberately keyboard-scrolled.
+    - Finding: slate-400 text on white measures about 2.63:1 (telemetry labels and action descriptions); slate-600 on black measures about 2.78:1 (log timestamps). Both are below 4.5:1 for normal text.
+    - Finding: the shared root layout's `<main>` wraps the DevTools page's own `<main>`, creating nested main landmarks.
+    - Finding: DevTools scan/pulse animations have no `prefers-reduced-motion` override.
+  - [x] Fix accessibility findings in focused changes and add automated checks where practical.
+    - [x] Converted the DevTools inner `<main>` to a neutral wrapper, responsive heading, keyboard-focusable named log region, separate polite status feedback, destructive reset name, and darker accessible text.
+    - [x] Added scoped `prefers-reduced-motion` overrides and disabled smooth log scrolling when reduced motion is preferred.
+    - [x] Verified the focused component/page test suite: 54 tests pass across the System Log, action controls, telemetry, and page.
+  - [x] Assess the DevTools layout at 320px, 375px, 768px, and 1280px browser widths. At 320px, document width is 326px; the 60px heading reaches x=326px and causes 6px of horizontal overflow. No overflow was measured at the wider viewports. Action controls remain within the viewport and their labels wrap; measured heights range from 41px to 61px.
+  - [x] Fix mobile findings and verify the updated layouts at the same target viewports.
+    - [x] Reduced the 320px heading size and verified browser document widths at 320, 375, 768, and 1280px: 305, 360, 753, and 1265px respectively, with no horizontal overflow.
 
 ### 4. Experience and Accessibility
 

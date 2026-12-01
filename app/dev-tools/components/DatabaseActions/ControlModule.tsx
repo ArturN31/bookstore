@@ -25,11 +25,17 @@ export const ControlModule = ({ id, title, description, type }: ControlModulePro
         <h3 className="text-gunmetal text-2xl leading-none font-black tracking-tighter uppercase">
             {title}
         </h3>
-        <p className="mt-2 min-h-7.5 font-mono text-[10px] leading-tight font-bold text-slate-400 uppercase">
+        <p
+            id={`seed-control-description-${type}`}
+            className="mt-2 min-h-7.5 font-mono text-[10px] leading-tight font-bold text-slate-600 uppercase"
+        >
             {description}
         </p>
         <div className="border-gunmetal/10 mt-8 border-t-2 pt-6">
-            <SeedControl type={type} />
+            <SeedControl
+                type={type}
+                description={description}
+            />
         </div>
     </div>
 );

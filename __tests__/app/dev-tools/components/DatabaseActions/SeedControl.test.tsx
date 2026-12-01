@@ -1,6 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { SeedControl } from '@/app/dev-tools/components/DatabaseActions/SeedControl';
-import { useSnackbar } from 'notistack';
 import { sysLog } from '@/app/dev-tools/components/SystemLog/useSystemLogic';
 import { systemCommandAction, fullResetAction } from '@/app/dev-tools/actions/DevToolsActions';
 
@@ -8,10 +7,6 @@ interface ActionState {
     success: boolean;
     message: string;
 }
-
-jest.mock('notistack', () => ({
-    useSnackbar: jest.fn(),
-}));
 
 jest.mock('@/app/dev-tools/components/SystemLog/useSystemLogic', () => ({
     sysLog: jest.fn(),
@@ -36,12 +31,10 @@ jest.mock('react', () => {
 });
 
 describe('SeedControl', () => {
-    const mockEnqueueSnackbar = jest.fn();
     const mockFormAction = jest.fn();
 
     beforeEach(() => {
         jest.clearAllMocks();
-        (useSnackbar as jest.Mock).mockReturnValue({ enqueueSnackbar: mockEnqueueSnackbar });
         (require('react').useActionState as jest.Mock).mockReturnValue([
             null,
             mockFormAction,
@@ -58,9 +51,23 @@ describe('SeedControl', () => {
     it('should render reset button with danger styling', () => {
         render(<SeedControl type="reset" />);
 
-        const button = screen.getByRole('button');
+        const button = screen.getByRole('button', { name: 'Initiate full database reset' });
         expect(button).toHaveClass('bg-yellow');
         expect(button).toHaveClass('text-gunmetal');
+    });
+
+    it('should associate reset description text with the button', () => {
+        render(
+            <SeedControl
+                type="reset"
+                description="Permanently removes all database records"
+            />,
+        );
+
+        expect(
+            screen.getByRole('button', { name: 'Initiate full database reset' }),
+        ).toHaveAttribute('aria-describedby', 'seed-control-description-reset');
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
     });
 
     it('should render normal button with default styling', () => {
@@ -269,7 +276,7 @@ describe('SeedControl', () => {
         getElementByIdSpy.mockRestore();
     });
 
-    it('should show success snackbar when state changes with success', () => {
+    it('should announce success state through a polite status region', () => {
         const mockState: ActionState = { success: true, message: 'Operation completed' };
         (require('react').useActionState as jest.Mock).mockReturnValue([
             mockState,
@@ -279,14 +286,11 @@ describe('SeedControl', () => {
 
         render(<SeedControl type="add_books" />);
 
-        expect(mockEnqueueSnackbar).toHaveBeenCalledWith('Operation completed', {
-            variant: 'success',
-            style: { fontFamily: 'monospace', fontSize: '12px' },
-        });
+        expect(screen.getByRole('status')).toHaveTextContent('Operation completed');
         expect(sysLog).toHaveBeenCalledWith('Operation completed', 'success');
     });
 
-    it('should show error snackbar when state changes with error', () => {
+    it('should announce error state through a polite status region', () => {
         const mockState: ActionState = { success: false, message: 'Operation failed' };
         (require('react').useActionState as jest.Mock).mockReturnValue([
             mockState,
@@ -296,14 +300,11 @@ describe('SeedControl', () => {
 
         render(<SeedControl type="add_books" />);
 
-        expect(mockEnqueueSnackbar).toHaveBeenCalledWith('Operation failed', {
-            variant: 'error',
-            style: { fontFamily: 'monospace', fontSize: '12px' },
-        });
+        expect(screen.getByRole('status')).toHaveTextContent('Operation failed');
         expect(sysLog).toHaveBeenCalledWith('Operation failed', 'error');
     });
 
-    it('should not show snackbar when state is null', () => {
+    it('should leave status empty when state is null', () => {
         (require('react').useActionState as jest.Mock).mockReturnValue([
             null,
             mockFormAction,
@@ -312,7 +313,7 @@ describe('SeedControl', () => {
 
         render(<SeedControl type="add_books" />);
 
-        expect(mockEnqueueSnackbar).not.toHaveBeenCalled();
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
     });
 
     it('should append command parameter to formData payload on non-reset types', () => {

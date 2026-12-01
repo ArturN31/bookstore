@@ -35,6 +35,14 @@ describe('SystemLog', () => {
 
         expect(screen.getByText(/Console_v4.0.1/i)).toBeInTheDocument();
         expect(screen.getByText('[ Clear_Buffer ]')).toBeInTheDocument();
+        expect(screen.getByRole('region', { name: 'System log' })).toHaveAttribute(
+            'aria-live',
+            'off',
+        );
+        expect(screen.getByRole('region', { name: 'System log' })).toHaveAttribute(
+            'tabindex',
+            '0',
+        );
     });
 
     it('should display line count', () => {
@@ -200,6 +208,27 @@ describe('SystemLog', () => {
 
         expect(mockScrollIntoView).toHaveBeenCalledWith({
             behavior: 'smooth',
+            block: 'nearest',
+        });
+    });
+
+    it('should use immediate scrolling when reduced motion is preferred', () => {
+        (window.matchMedia as jest.Mock).mockReturnValueOnce({ matches: true });
+        (useSystemLogic.useSystemLog as jest.Mock).mockReturnValue([]);
+        const { rerender } = render(<SystemLog />);
+
+        (useSystemLogic.useSystemLog as jest.Mock).mockReturnValue([
+            {
+                id: '1',
+                timestamp: '12:34:56',
+                message: 'Reduced motion update',
+                type: 'system',
+            },
+        ]);
+        rerender(<SystemLog />);
+
+        expect(mockScrollIntoView).toHaveBeenCalledWith({
+            behavior: 'auto',
             block: 'nearest',
         });
     });

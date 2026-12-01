@@ -1,7 +1,6 @@
 'use client';
 
 import { useActionState, useEffect } from 'react';
-import { useSnackbar } from 'notistack';
 import { sysLog } from '../SystemLog/useSystemLogic';
 import { fullResetAction, systemCommandAction } from '../../actions/DevToolsActions';
 import * as service from '../../actions/DevToolsService';
@@ -16,14 +15,14 @@ interface SeedControlProps {
         | 'add_carts'
         | 'add_wishlists'
         | 'add_books';
+    description?: string;
 }
 
 const initialState: service.CommandResponse = { message: '', success: false };
 
-export function SeedControl({ type }: SeedControlProps) {
+export function SeedControl({ type, description }: SeedControlProps) {
     const actionToRun = type === 'reset' ? fullResetAction : systemCommandAction;
     const [state, formAction, isPending] = useActionState(actionToRun, initialState);
-    const { enqueueSnackbar } = useSnackbar();
 
     useEffect(() => {
         const telemetryUnit = document.getElementById('telemetry-unit');
@@ -41,14 +40,9 @@ export function SeedControl({ type }: SeedControlProps) {
 
     useEffect(() => {
         if (state?.message && state.message !== '') {
-            const variant = state.success ? 'success' : 'error';
-            enqueueSnackbar(state.message, {
-                variant,
-                style: { fontFamily: 'monospace', fontSize: '12px' },
-            });
-            sysLog(state.message, variant);
+            sysLog(state.message, state.success ? 'success' : 'error');
         }
-    }, [state, enqueueSnackbar]);
+    }, [state]);
 
     const handleAction = (formData: FormData) => {
         const warnings: Record<string, string> = {
@@ -81,10 +75,28 @@ export function SeedControl({ type }: SeedControlProps) {
             <button
                 type="submit"
                 disabled={isPending}
+                aria-label={
+                    type === 'reset'
+                        ? 'Initiate full database reset'
+                        : `Initiate ${type.replaceAll('_', ' ')}`
+                }
+                aria-describedby={description ? `seed-control-description-${type}` : undefined}
                 className={`${styles} w-full cursor-pointer border-2 py-3 text-[11px] font-black tracking-[0.2em] uppercase transition-all active:translate-x-0.5 active:translate-y-0.5 disabled:opacity-30`}
             >
                 {isPending ? 'Executing...' : `Initiate ${type.replace('_', ' ')}`}
             </button>
+            <p
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                className={
+                    state?.message
+                        ? 'mt-3 font-mono text-[10px] font-bold text-slate-600'
+                        : 'sr-only'
+                }
+            >
+                {state?.message || ''}
+            </p>
         </form>
     );
 }
