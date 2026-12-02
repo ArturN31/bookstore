@@ -1,8 +1,8 @@
 # Bookstore Codebase Analysis
 
-**Audit date:** October 23, 2026
+**Audit date:** December 1, 2026
 **Repository:** `ArturN31/bookstore`
-**Audited checkout:** `master` at `bf2e178` with current uncommitted development-tools changes
+**Audited checkout:** `master` at `bf2e178` with current development-tools changes
 **Scope:** Checked-out application source, tests, SQL migrations, configuration, workflow files, and existing Lighthouse reports. Local environment files and credential values were not inspected or included.
 **Verification performed:** `npm run test`, `npm run lint`, and `npm run build`.
 
@@ -10,7 +10,7 @@
 
 This is a substantial full-stack bookstore prototype built with Next.js App Router, React, TypeScript, Supabase/PostgreSQL, and Stripe. It implements catalog discovery, account and profile flows, reviews, cart and wishlist functionality, public/private sharing, card checkout, order views, development tooling, and selected database-backed privacy/security controls. Domain code is generally separated into schemas, actions, services, repositories, and mappers.
 
-The audited checkout passes the current configured verification: **243 Jest suites, 1,810 tests, and one snapshot passed; configured statement, branch, function, and line coverage each report 100%; ESLint passed; and the Next.js production build completed its TypeScript verification and route generation.** The standard Jest run does not execute the opt-in local Supabase integration suites. These results do not prove deployed database policies, Stripe delivery/retry behavior, end-to-end customer journeys, or production operations. The reported coverage applies only to Jest's configured collection.
+The audited checkout passes the current configured verification: **254 Jest suites, 1,957 tests, and one snapshot passed; configured statement, branch, function, and line coverage each report 100%; ESLint passed; and the Next.js production build completed its TypeScript verification and route generation.** The standard Jest run does not execute the opt-in local Supabase integration suites. These results do not prove deployed database policies, Stripe delivery/retry behavior, end-to-end customer journeys, or production operations. The reported coverage applies only to Jest's configured collection.
 
 **Assessment:** strong prototype-level breadth, clear domain boundaries in several areas, and broad mocked unit/component tests. The repository is a personal project, not an operated retail service. Reconciliation now checks deletion errors before replaying unmatched webhook events and reports failures in its response summary. The checkout and order-detail pages direct unauthenticated customers to the actual sign-in route and preserve the requested order destination. The development console is intended for local seed/reset/data-generation workflows, is restricted to development mode, and uses service-role access; it must target the intended development database. Any future production commerce deployment would also require verifying migrations, RLS policies, edge-proxy configuration, and external integrations.
 
@@ -39,7 +39,7 @@ The audited checkout passes the current configured verification: **243 Jest suit
 
 - **Distributed commerce state:** Supabase and Stripe cannot participate in one ACID transaction. Define and test explicit order/payment states, idempotent transitions, compensation, and operator recovery paths.
 - **Migration operations:** apply the committed migrations to a disposable database in CI and verify production migration history before rollout. Add explicit rollback/forward-fix guidance for schema changes.
-- **Development tools:** the local seed/reset console is purpose-built for maintaining project data and can make destructive service-role writes. The page/actions are development-only, and all data-changing actions require `DEV_TOOLS_ALLOWED_SUPABASE_URL` to match the configured Supabase API origin. Keep the development server private and set the allowlist only to the intended development database.
+- **Development tools:** the local seed/reset console is purpose-built for maintaining project data and can make destructive service-role writes. The page/actions are development-only, and all data-changing actions require `DEV_TOOLS_ALLOWED_SUPABASE_URL` to match the configured Supabase API origin. Additive generators use bounded planning, exact-count preflight, natural-key collision checks, one write-limiter check per command, and compensation where a multi-table write fails. The DevTools action, audit-outbox, repository, and component code is covered by the configured Jest collection at 100% statements, branches, functions, and lines. Keep the development server private and set the allowlist only to the intended development database.
 - **Route/action scope:** some domain modules coordinate several operations. Keep the public action boundary narrow and put business rules into small, testable service functions.
 
 ## 2. State Management and Server Actions
@@ -85,12 +85,12 @@ For checkout, [data/checkout/CheckoutAction.ts](data/checkout/CheckoutAction.ts)
 
 ### Current evidence
 
-The standard Jest suite contains app, component, data, hook, provider, and utility tests, with framework and service mocks in [__mocks__/](__mocks__/). [jest.config.ts](jest.config.ts) collects coverage for a configured source set and excludes the opt-in integration directory. The latest run on October 23, 2026 completed with:
+The standard Jest suite contains app, component, data, hook, provider, and utility tests, with framework and service mocks in [__mocks__/](__mocks__/). [jest.config.ts](jest.config.ts) collects coverage for a configured source set and excludes the opt-in integration directory. The latest run on November 20, 2026 completed with:
 
 | Check | Result |
 | --- | --- |
-| Jest suites | 243 passed / 243 total |
-| Jest tests | 1,810 passed / 1,810 total |
+| Jest suites | 254 passed / 254 total |
+| Jest tests | 1,957 passed / 1,957 total |
 | Snapshots | 1 passed / 1 total |
 | Statements / branches / functions / lines | 100% each in the configured collection |
 | ESLint | Passed |
@@ -127,7 +127,7 @@ Opt-in database suites are configured by [jest.integration.config.js](jest.integ
 
 ### High-priority findings
 
-1. **Development seed/reset operations are destructive by design.** The `/dev-tools` page and its exported actions are restricted to `NODE_ENV=development`. The tools use service-role privileges for this personal project's data generation and reset workflows; keep the development server private and verify that its credentials target the intended development database.
+1. **Development seed/reset operations are destructive by design.** The `/dev-tools` page and its exported actions are restricted to `NODE_ENV=development`. The tools use service-role privileges for this personal project's data generation and reset workflows; keep the development server private and verify that its credentials target the intended development database. The generator roadmap is complete, including bounded capacity planning, exact counts, collision-aware preflight, staged failure reporting, integration coverage, and the database URL allowlist.
 2. **Trusted proxy configuration is security-sensitive.** [utils/network/getAppClientIp.ts](utils/network/getAppClientIp.ts) reads edge-provided client-IP headers. Any deployment must ensure requests reach the app only through a trusted proxy that overwrites those headers; otherwise IP-based limits can be spoofed.
 3. **CSP has permissive script directives.** The current policy includes `'unsafe-inline'` and `'unsafe-eval'`. Evaluate nonces/hashes compatible with Next.js, MUI, and Stripe; do not remove required behavior without browser verification.
 4. **Migration application is unverified.** The repository contains privacy, commerce-RPC permission, and checkout-discount migrations, but deployment history and actual live RLS/grants were not inspected. Confirm the migration state and test least-privilege access against a disposable project before any production use.
@@ -158,7 +158,7 @@ A private wishlist token is a bearer secret: anyone who possesses the current to
 ### Gaps and recommendations
 
 - Lighthouse files are checked-in snapshots and were not regenerated during this audit. They do not certify WCAG conformance.
-- No automated axe suite or documented complete keyboard/screen-reader audit is configured.
+- DevTools accessibility and mobile findings have been addressed and focused tests/browser viewport checks pass. No automated axe suite or documented complete application-wide keyboard/screen-reader audit is configured.
 - Audit accessible names and live announcements for icon controls, async search, cart/wishlist updates, form errors, and payment outcomes.
 - Verify modal/drawer focus trapping and restoration, visible focus, heading hierarchy, contrast, reduced-motion behavior, zoom/reflow, and screen-reader use across checkout and account flows.
 - Investigate the existing mobile performance score using fresh production-build measurements before optimizing by assumption.
@@ -178,7 +178,7 @@ A private wishlist token is a bearer secret: anyone who possesses the current to
 - The development seed/reset tools use service-role credentials; the development-only guard, explicit database URL allowlist, and private local server are important safeguards.
 - Realtime listeners can multiply reads if many events trigger uncoalesced refreshes.
 - The CI workflow currently runs Jest only; lint, build, database integration, and browser E2E are not gates.
-- Observability is not a complete structured logging, tracing, metrics, durable audit, and alerting system.
+- DevTools structured lifecycle logging, low-cardinality console metrics, and durable audit delivery are implemented. Distributed tracing and automated alerts remain intentionally deferred for this personal, development-only tool.
 - Tax defaults to zero and shipping behavior is configured around UK postcode zones; business, tax, and fulfillment requirements need confirmation.
 
 ### Priority recommendations
@@ -200,7 +200,7 @@ A private wishlist token is a bearer secret: anyone who possesses the current to
 #### P2 — Maintainability and experience
 
 1. Add safe environment documentation/startup validation and a non-secret `.env.example`.
-2. Add structured telemetry and durable security audit delivery as required by the deployment.
+2. Revisit distributed tracing and automated alerting if DevTools or commerce operations become always-on services.
 3. Complete WCAG-focused manual and automated audits.
 4. Measure performance and database query plans under representative traffic before adding caching or architectural complexity.
 5. Keep privacy rules explicit and tested before starting social/community features.
@@ -222,6 +222,6 @@ A private wishlist token is a bearer secret: anyone who possesses the current to
 
 ## 9. Conclusion
 
-The checked-out code has a broad bookstore feature set, useful domain separation, five committed SQL migrations, a database-backed webhook idempotency path, atomic discount reservation, and a strong configured Jest suite. All local Jest (243 suites and 1,810 tests), lint, and production-build checks passed with the current uncommitted development-tools changes. The coverage result is bounded to the configured collection, while opt-in database integration tests and live external service behavior remain separate evidence.
+The checked-out code has a broad bookstore feature set, useful domain separation, checked-in SQL migrations, a database-backed webhook idempotency path, atomic discount reservation, and a strong configured Jest suite. The local Jest, lint, and production-build checks pass with the current development-tools changes; the configured collection reports 100% statements, branches, functions, and lines. The coverage result is bounded to the configured collection, while opt-in database integration tests and live external service behavior remain separate evidence.
 
 The reconciliation path now stops replay when deletion of an unmatched webhook event fails and includes the failure in its summary. Checkout and order-detail unauthenticated redirects use the actual sign-in route and preserve the return destination. The dev console is a local personal-project tool, deliberately uses service-role access for seed/reset operations, and is restricted to development mode. If this application is ever operated as a real store, migration/RLS deployment state, edge proxy trust, cron secrets, payment recovery, tax/shipping behavior, and broader production controls require separate review.

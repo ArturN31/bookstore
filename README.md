@@ -303,7 +303,7 @@ The local Supabase integration suites cover privacy behavior, commerce RPC role 
 
 ### Current Coverage
 
-The October 23, 2026 Jest run passed **243 suites, 1,810 tests, and one snapshot**. Its configured V8 report showed **100% statements, branches, functions, and lines** for files included by [jest.config.ts](jest.config.ts).
+The November 20, 2026 Jest run passed **254 suites, 1,957 tests, and one snapshot**. Its configured V8 report showed **100% statements, branches, functions, and lines** for files included by [jest.config.ts](jest.config.ts).
 
 The percentage excludes source and behavior outside the configured collection. It does not cover all route/deployment boundaries, CSS, live Supabase/Stripe interactions, environment configuration, or customer journeys in a browser. Coverage is a regression measure, not proof of system correctness.
 
@@ -527,10 +527,10 @@ Public profile, review, and wishlist routes follow the [Privacy Model and Data E
 - Production rate limits depend on correctly configured Upstash credentials and trusted proxy headers; prevent direct-origin access and header spoofing.
 - Confirm deployed Supabase migrations, RLS policies, and service-role-only RPC permissions before relying on them.
 - CSP includes `'unsafe-inline'` and `'unsafe-eval'`; assess nonce/hash hardening alongside Next.js/MUI/Stripe compatibility.
-- No full WCAG audit, automated axe suite, or browser E2E suite is configured.
+- DevTools mobile and focused accessibility fixes are complete and verified; no complete WCAG audit, automated axe suite, or browser E2E suite is configured for the full application.
 - Existing Lighthouse artifacts record mobile performance 71 and accessibility 90; the artifacts are not current audit runs or accessibility certification.
 - CI currently runs Jest only; lint, production build/type checks, migrations, and integration/E2E tests are not required gates.
-- Audit/security logging is not a complete structured observability, durable delivery, and alerting system.
+- DevTools distributed tracing and automated alerts remain deferred; structured lifecycle logs, console metrics, durable audit outbox delivery, and 90-day retention are implemented for this development-only console.
 - No checked-in `.env.example` or complete deployment-specific environment validation is provided.
 
 ## Roadmap
@@ -627,7 +627,7 @@ The roadmap lists remaining work based on the audited local checkout; implemente
   - [x] Defer distributed tracing for the personal, development-only DevTools: existing lifecycle logs already capture action duration/outcome, and there is no tracing backend. Revisit stage-level diagnostics if troubleshooting needs arise.
   - [x] Defer automated DevTools alerts for this personal, development-only project; failures are logged to the console and audit delivery can be inspected or manually recovered through the protected endpoint. Revisit if DevTools becomes an always-on service or an alerting channel is added.
 
-- [X] Complete DevTools accessibility and mobile verification.
+- [x] Complete DevTools accessibility and mobile verification.
   - [x] Assess DevTools keyboard navigation, focus, names, live announcements, and text contrast in the browser at 320px and desktop widths; document findings below. This was a browser/DOM assessment, not a screen-reader audit.
     - Finding: the action buttons and Clear Buffer control have accessible names and are reachable in keyboard order; native focus outlines are visible. The Reset control's name does not communicate its destructive effect, though a warning is adjacent.
     - Finding: the scrolling System Log has no `role="log"`/live-region semantics and is skipped in keyboard tab order, so new entries are not announced and the log cannot be deliberately keyboard-scrolled.
@@ -702,6 +702,6 @@ Faker-generated related data supports UI development and test setup. Full reset 
 
 ## Conclusion
 
-The checked-out repository provides a broad bookstore prototype with domain-oriented code, five committed database migrations, database-backed webhook idempotency, atomic discount reservation, and comprehensive configured Jest coverage. The October 23, 2026 local Jest (243 suites and 1,810 tests), lint, and production-build checks passed with the current uncommitted development-tools changes. These results do not verify the opt-in database suites, a deployed Supabase project's migration/RLS state, or live Stripe behavior.
+The checked-out repository provides a broad bookstore prototype with domain-oriented code, five committed database migrations, database-backed webhook idempotency, atomic discount reservation, and comprehensive configured Jest coverage. The November 20, 2026 local Jest (254 suites and 1,957 tests), lint, and production-build checks passed with the development-tools changes. These results do not verify the opt-in database suites, a deployed Supabase project's migration/RLS state, or live Stripe behavior.
 
 Before production commerce, address reconciliation error handling. Then validate migrations, RLS, proxy trust, cron delivery, payment recovery, tax/shipping behavior, and accessibility in production-like environments. The personal-project dev console remains development-only, service-role privileged, and destructive by design. This assessment describes the current local changes based on commit `bf2e178`.
