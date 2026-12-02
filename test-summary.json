@@ -14,7 +14,21 @@
       "lines": "100.00%",
       "average": "100.00%"
     },
+    "app/api": {
+      "statements": "100.00%",
+      "branches": "100.00%",
+      "functions": "100.00%",
+      "lines": "100.00%",
+      "average": "100.00%"
+    },
     "app/book": {
+      "statements": "100.00%",
+      "branches": "100.00%",
+      "functions": "100.00%",
+      "lines": "100.00%",
+      "average": "100.00%"
+    },
+    "app/checkout": {
       "statements": "100.00%",
       "branches": "100.00%",
       "functions": "100.00%",
@@ -77,6 +91,13 @@
       "lines": "100.00%",
       "average": "100.00%"
     },
+    "components/consent": {
+      "statements": "100.00%",
+      "branches": "100.00%",
+      "functions": "100.00%",
+      "lines": "100.00%",
+      "average": "100.00%"
+    },
     "components/formItems": {
       "statements": "100.00%",
       "branches": "100.00%",
@@ -126,6 +147,27 @@
       "lines": "100.00%",
       "average": "100.00%"
     },
+    "data/checkout": {
+      "statements": "100.00%",
+      "branches": "100.00%",
+      "functions": "100.00%",
+      "lines": "100.00%",
+      "average": "100.00%"
+    },
+    "data/consentCookies": {
+      "statements": "100.00%",
+      "branches": "100.00%",
+      "functions": "100.00%",
+      "lines": "100.00%",
+      "average": "100.00%"
+    },
+    "data/orders": {
+      "statements": "100.00%",
+      "branches": "100.00%",
+      "functions": "100.00%",
+      "lines": "100.00%",
+      "average": "100.00%"
+    },
     "data/schemas": {
       "statements": "100.00%",
       "branches": "100.00%",
@@ -148,6 +190,13 @@
       "average": "100.00%"
     },
     "providers/BookSortByProvider.tsx": {
+      "statements": "100.00%",
+      "branches": "100.00%",
+      "functions": "100.00%",
+      "lines": "100.00%",
+      "average": "100.00%"
+    },
+    "providers/ConsentProvider.tsx": {
       "statements": "100.00%",
       "branches": "100.00%",
       "functions": "100.00%",

@@ -14,9 +14,11 @@ const integrationDescribe = isConfigured ? describe : describe.skip;
 
 integrationDescribe('Dev-tools wishlist generation integration', () => {
     let admin: SupabaseClient<Database>;
-    const userId = randomUUID();
-    const username = `wishlist_${userId.replaceAll('-', '').slice(0, 16)}`;
-    const email = `${username}@example.test`;
+    const userIds = [randomUUID(), randomUUID()];
+    const usernames = userIds.map(
+        (id) => `wishlist_${id.replaceAll('-', '').slice(0, 16)}`,
+    );
+    const emails = usernames.map((name) => `${name}@example.test`);
     const bookIds = Array.from({ length: 11 }, () => randomUUID());
     const fixtureWishlistId = randomUUID();
     const generatedWishlistIds = new Set<string>();
@@ -58,28 +60,32 @@ integrationDescribe('Dev-tools wishlist generation integration', () => {
             auth: { autoRefreshToken: false, persistSession: false },
         });
 
-        const { error: authError } = await admin.auth.admin.createUser({
-            id: userId,
-            email,
-            password: randomUUID(),
-            email_confirm: true,
-            user_metadata: { username },
-        });
-        assertNoError(authError);
-        createdAuthUserIds.push(userId);
+        for (let index = 0; index < userIds.length; index += 1) {
+            const { error } = await admin.auth.admin.createUser({
+                id: userIds[index],
+                email: emails[index],
+                password: randomUUID(),
+                email_confirm: true,
+                user_metadata: { username: usernames[index] },
+            });
+            assertNoError(error);
+            createdAuthUserIds.push(userIds[index]);
+        }
 
-        const { error: profileError } = await admin.from('users').insert({
-            id: userId,
-            first_name: 'Wishlist',
-            last_name: 'Integration',
-            date_of_birth: '2000-01-01',
-            street_address: '1 Test Street',
-            postcode: '00000',
-            city: 'Test City',
-            country: 'Test Country',
-            phone_number: '0000000000',
-            username,
-        });
+        const { error: profileError } = await admin.from('users').insert(
+            userIds.map((id, index) => ({
+                id,
+                first_name: 'Wishlist',
+                last_name: 'Integration',
+                date_of_birth: '2000-01-01',
+                street_address: '1 Test Street',
+                postcode: '00000',
+                city: 'Test City',
+                country: 'Test Country',
+                phone_number: '0000000000',
+                username: usernames[index],
+            })),
+        );
         assertNoError(profileError);
 
         const { error: booksError } = await admin.from('books').insert(
@@ -103,7 +109,7 @@ integrationDescribe('Dev-tools wishlist generation integration', () => {
 
         const { error: wishlistError } = await admin.from('wishlist').insert({
             id: fixtureWishlistId,
-            user_id: userId,
+            user_id: userIds[0],
             book_id: bookIds[0],
         });
         assertNoError(wishlistError);
@@ -123,7 +129,7 @@ integrationDescribe('Dev-tools wishlist generation integration', () => {
 
             const [booksCleanup, profileCleanup] = await Promise.all([
                 admin.from('books').delete().in('id', bookIds),
-                admin.from('users').delete().eq('id', userId),
+                admin.from('users').delete().in('id', userIds),
             ]);
             assertNoError(booksCleanup.error);
             assertNoError(profileCleanup.error);
@@ -139,7 +145,7 @@ integrationDescribe('Dev-tools wishlist generation integration', () => {
                     .select('id')
                     .in('id', [...generatedWishlistIds, fixtureWishlistId]),
                 admin.from('books').select('id').in('id', bookIds),
-                admin.from('users').select('id').eq('id', userId),
+                admin.from('users').select('id').in('id', userIds),
             ]);
             assertNoError(remainingWishlist.error);
             assertNoError(remainingBooks.error);
@@ -192,7 +198,7 @@ integrationDescribe('Dev-tools wishlist generation integration', () => {
             expect.arrayContaining([
                 expect.objectContaining({
                     id: fixtureWishlistId,
-                    user_id: userId,
+                    user_id: userIds[0],
                     book_id: bookIds[0],
                 }),
             ]),
