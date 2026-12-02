@@ -52,6 +52,24 @@ jobs:
             - name: Run Checkout Discount Redemption Integration Tests
               run: npm run test:db:discount-redemption
 
+            - name: Run Dev Tools Unique Books Seeding Integration Test
+              run: npm run test:db:dev-tools-books
+
+            - name: Run Dev Tools Unique Discount Seeding Integration Test
+              run: npm run test:db:dev-tools-discounts
+
+            - name: Run Dev Tools Unique Reviews Seeding Integration Test
+              run: npm run test:db:dev-tools-reviews
+
+            - name: Run Dev Tools Wishlists Generation Integration Test
+              run: npm run test:db:dev-tools-wishlists
+
+            - name: Run Dev Tools Order Generation Integration Test
+              run: npm run test:db:dev-tools-orders
+
+            - name: Run Dev Tools Cart Generation Integration Test
+              run: npm run test:db:dev-tools-carts
+
             - name: Stop Local Supabase Instance
               if: always()
               run: supabase stop

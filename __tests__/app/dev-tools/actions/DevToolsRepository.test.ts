@@ -12,13 +12,16 @@ describe('DevToolsRepository', () => {
     const mockQueryBuilder = {
         select: jest.fn().mockReturnThis(),
         insert: jest.fn().mockReturnThis(),
+        delete: jest.fn().mockReturnThis(),
         update: jest.fn().mockReturnThis(),
         in: jest.fn().mockReturnThis(),
         then: jest.fn((resolve: (value: unknown) => unknown) => resolve({ data: [], error: null })),
     };
 
+    const mockRpc = jest.fn();
     const mockSupabase = {
         from: jest.fn().mockReturnValue(mockQueryBuilder),
+        rpc: mockRpc,
     } as unknown as SupabaseClient;
 
     beforeEach(() => {
@@ -35,6 +38,17 @@ describe('DevToolsRepository', () => {
         expect(result).toEqual(mockResult);
     });
 
+    it('fetchBookNaturalKeys should select only title and author', async () => {
+        const mockResult = { data: [{ title: 'Book', author: 'Writer' }], error: null };
+        mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
+
+        const result = await repository.fetchBookNaturalKeys(mockSupabase);
+
+        expect(mockSupabase.from).toHaveBeenCalledWith('books');
+        expect(mockQueryBuilder.select).toHaveBeenCalledWith('title, author');
+        expect(result).toEqual(mockResult);
+    });
+
     it('fetchAllDiscounts should execute query and return result', async () => {
         const mockResult = { data: [{ id: 'd-1' }], error: null };
         mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
@@ -42,6 +56,28 @@ describe('DevToolsRepository', () => {
         const result = await repository.fetchAllDiscounts(mockSupabase);
         expect(mockSupabase.from).toHaveBeenCalledWith('discounts');
         expect(mockQueryBuilder.select).toHaveBeenCalledWith('*');
+        expect(result).toEqual(mockResult);
+    });
+
+    it('fetchDiscountCodes should select only discount codes', async () => {
+        const mockResult = { data: [{ code: 'SAVE_123' }], error: null };
+        mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
+
+        const result = await repository.fetchDiscountCodes(mockSupabase);
+
+        expect(mockSupabase.from).toHaveBeenCalledWith('discounts');
+        expect(mockQueryBuilder.select).toHaveBeenCalledWith('code');
+        expect(result).toEqual(mockResult);
+    });
+
+    it('fetchUsersForOrders should select current user IDs', async () => {
+        const mockResult = { data: [{ id: 'user-1' }], error: null };
+        mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
+
+        const result = await repository.fetchUsersForOrders(mockSupabase);
+
+        expect(mockSupabase.from).toHaveBeenCalledWith('users');
+        expect(mockQueryBuilder.select).toHaveBeenCalledWith('id');
         expect(result).toEqual(mockResult);
     });
 
@@ -57,6 +93,32 @@ describe('DevToolsRepository', () => {
         expect(result).toEqual(mockResult);
     });
 
+    it('deleteOrders should delete only the specified order IDs', async () => {
+        const mockResult = { data: [{ id: 'order-1' }], error: null };
+        mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
+
+        const result = await repository.deleteOrders(mockSupabase, ['order-1']);
+
+        expect(mockSupabase.from).toHaveBeenCalledWith('orders');
+        expect(mockQueryBuilder.delete).toHaveBeenCalled();
+        expect(mockQueryBuilder.in).toHaveBeenCalledWith('id', ['order-1']);
+        expect(result).toEqual(mockResult);
+    });
+
+    it('deleteOrderDiscountsForOrders should delete discounts for the specified orders', async () => {
+        const mockResult = { data: [{ id: 'discount-1' }], error: null };
+        mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
+        const orderIds = ['order-1'];
+
+        const result = await repository.deleteOrderDiscountsForOrders(mockSupabase, orderIds);
+
+        expect(mockSupabase.from).toHaveBeenCalledWith('order_discounts');
+        expect(mockQueryBuilder.delete).toHaveBeenCalled();
+        expect(mockQueryBuilder.in).toHaveBeenCalledWith('order_id', orderIds);
+        expect(mockQueryBuilder.select).toHaveBeenCalledWith('id');
+        expect(result).toEqual(mockResult);
+    });
+
     it('insertOrderItems should execute query with items payload', async () => {
         const mockResult = { data: [{ id: 'item-1' }], error: null };
         mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
@@ -66,6 +128,20 @@ describe('DevToolsRepository', () => {
         expect(mockSupabase.from).toHaveBeenCalledWith('order_items');
         expect(mockQueryBuilder.insert).toHaveBeenCalledWith(items);
         expect(mockQueryBuilder.select).toHaveBeenCalled();
+        expect(result).toEqual(mockResult);
+    });
+
+    it('deleteOrderItemsForOrders should delete items for the specified orders', async () => {
+        const mockResult = { data: [{ id: 'item-1' }], error: null };
+        mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
+        const orderIds = ['order-1'];
+
+        const result = await repository.deleteOrderItemsForOrders(mockSupabase, orderIds);
+
+        expect(mockSupabase.from).toHaveBeenCalledWith('order_items');
+        expect(mockQueryBuilder.delete).toHaveBeenCalled();
+        expect(mockQueryBuilder.in).toHaveBeenCalledWith('order_id', orderIds);
+        expect(mockQueryBuilder.select).toHaveBeenCalledWith('id');
         expect(result).toEqual(mockResult);
     });
 
@@ -136,6 +212,17 @@ describe('DevToolsRepository', () => {
         expect(result).toEqual(mockResult);
     });
 
+    it('fetchReviewNaturalKeys should select only user and book IDs', async () => {
+        const mockResult = { data: [{ user_id: 'user-1', book_id: 'book-1' }], error: null };
+        mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
+
+        const result = await repository.fetchReviewNaturalKeys(mockSupabase);
+
+        expect(mockSupabase.from).toHaveBeenCalledWith('book_reviews');
+        expect(mockQueryBuilder.select).toHaveBeenCalledWith('user_id, book_id');
+        expect(result).toEqual(mockResult);
+    });
+
     it('insertBookReviews should execute query with reviews payload', async () => {
         const mockResult = { data: [{ id: 'review-1' }], error: null };
         mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
@@ -180,6 +267,20 @@ describe('DevToolsRepository', () => {
         expect(result).toEqual(mockResult);
     });
 
+    it('deleteShoppingCarts should delete only the specified cart IDs', async () => {
+        const mockResult = { data: [{ id: 'cart-1' }], error: null };
+        mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
+        const cartIds = ['cart-1'];
+
+        const result = await repository.deleteShoppingCarts(mockSupabase, cartIds);
+
+        expect(mockSupabase.from).toHaveBeenCalledWith('shopping_carts');
+        expect(mockQueryBuilder.delete).toHaveBeenCalled();
+        expect(mockQueryBuilder.in).toHaveBeenCalledWith('id', cartIds);
+        expect(mockQueryBuilder.select).toHaveBeenCalledWith('id');
+        expect(result).toEqual(mockResult);
+    });
+
     it('insertShoppingCartItems should execute query with cartItems', async () => {
         const mockResult = { data: [{ id: 'ci-1' }], error: null };
         mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
@@ -189,6 +290,20 @@ describe('DevToolsRepository', () => {
         expect(mockSupabase.from).toHaveBeenCalledWith('shopping_cart_items');
         expect(mockQueryBuilder.insert).toHaveBeenCalledWith(cartItems);
         expect(mockQueryBuilder.select).toHaveBeenCalled();
+        expect(result).toEqual(mockResult);
+    });
+
+    it('deleteShoppingCartItemsForCarts should delete items for the specified carts', async () => {
+        const mockResult = { data: [{ id: 'item-1' }], error: null };
+        mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
+        const cartIds = ['cart-1'];
+
+        const result = await repository.deleteShoppingCartItemsForCarts(mockSupabase, cartIds);
+
+        expect(mockSupabase.from).toHaveBeenCalledWith('shopping_cart_items');
+        expect(mockQueryBuilder.delete).toHaveBeenCalled();
+        expect(mockQueryBuilder.in).toHaveBeenCalledWith('cart_id', cartIds);
+        expect(mockQueryBuilder.select).toHaveBeenCalledWith('id');
         expect(result).toEqual(mockResult);
     });
 
@@ -216,14 +331,12 @@ describe('DevToolsRepository', () => {
     });
 
     it('insertBooks should execute query with books payload', async () => {
-        const mockResult = { data: [{ id: '2' }], error: null };
-        mockQueryBuilder.then.mockImplementationOnce((resolve) => resolve(mockResult));
+        const mockResult = { data: [{ id: '2', title: 'New Book', author: 'Writer' }], error: null };
+        mockRpc.mockResolvedValueOnce(mockResult);
 
-        const booksData = [{ title: 'New Book' }];
+        const booksData = [{ title: 'New Book', author: 'Writer' }];
         const result = await repository.insertBooks(mockSupabase, booksData);
-        expect(mockSupabase.from).toHaveBeenCalledWith('books');
-        expect(mockQueryBuilder.insert).toHaveBeenCalledWith(booksData);
-        expect(mockQueryBuilder.select).toHaveBeenCalled();
+        expect(mockRpc).toHaveBeenCalledWith('insert_dev_tool_books', { p_books: booksData });
         expect(result).toEqual(mockResult);
     });
 });

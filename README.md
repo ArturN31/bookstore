@@ -11,15 +11,15 @@ This repository is an application project, not a claim that a fully operated ret
 ## Project Status
 
 **Status:** Feature-rich bookstore prototype; local tests, lint, and production build pass. Production commerce readiness remains conditional on the security, payment, database, and deployment work below.
-**Audit snapshot:** October 23, 2026, local `master` at `bf2e178` with current uncommitted development-tools changes.
-**Automated verification:** 243 Jest suites, 1,810 tests, and one snapshot passed; configured coverage is 100% across statements, branches, functions, and lines; ESLint and the production build passed.
+**Audit snapshot:** November 20, 2026, local `master` at `bf2e178` with current uncommitted development-tools changes.
+**Automated verification:** 254 Jest suites, 1,957 tests, and one snapshot passed; configured coverage is 100% across statements, branches, functions, and lines; ESLint and the production build passed.
 
 ### Verification Snapshot
 
 | Check | Result |
 | :--- | :--- |
-| Jest suites | 243 passed / 243 total |
-| Jest tests | 1,810 passed / 1,810 total |
+| Jest suites | 254 passed / 254 total |
+| Jest tests | 1,957 passed / 1,957 total |
 | Snapshots | 1 passed / 1 total |
 | Statements / branches / functions / lines | 100% each in the configured Jest collection |
 | ESLint | Passed |
@@ -299,11 +299,11 @@ Zod validation and shared Supabase error utilities are used across important bou
 
 Tests in [__tests__/](__tests__/) cover app/components, domain actions/services/repositories/schemas, hooks, providers/reducers, and utilities. Framework and external-service mocks are in [__mocks__/](__mocks__/). The standard Jest suite excludes opt-in database integration tests.
 
-The local Supabase integration suites cover privacy behavior, commerce RPC role permissions, and checkout discount redemption. They require a running local Supabase stack and loopback endpoint; commands are `npm run test:db:privacy`, `npm run test:db:rpc-security`, and `npm run test:db:discount-redemption`. On October 26, 2026, all three suites passed locally (4 privacy tests, 2 RPC-permission tests, and 4 discount-redemption tests). The local migration history lists all five checked-in migrations as applied. This verifies the local Supabase environment only; deployed database migration state and policies were not inspected. There is no configured browser E2E suite, and mocks do not establish live Stripe delivery or deployed database correctness.
+The local Supabase integration suites cover privacy behavior, commerce RPC role permissions, checkout discount redemption, and repeat-run book, discount, review, and wishlist generation in dev-tools, plus additive order and cart generation. They require a running local Supabase stack and loopback endpoint; commands are `npm run test:db:privacy`, `npm run test:db:rpc-security`, `npm run test:db:discount-redemption`, `npm run test:db:dev-tools-books`, `npm run test:db:dev-tools-discounts`, `npm run test:db:dev-tools-reviews`, `npm run test:db:dev-tools-wishlists`, `npm run test:db:dev-tools-orders`, and `npm run test:db:dev-tools-carts`. On October 26, 2026, the first three suites passed locally (4 privacy tests, 2 RPC-permission tests, and 4 discount-redemption tests). The dev-tools book, discount, review, wishlist, order, and cart integration tests are validated against local Supabase. The local migration history lists all eight checked-in migrations as applied. This verifies the local Supabase environment only; deployed database migration state and policies were not inspected. There is no configured browser E2E suite, and mocks do not establish live Stripe delivery or deployed database correctness.
 
 ### Current Coverage
 
-The October 23, 2026 Jest run passed **243 suites, 1,810 tests, and one snapshot**. Its configured V8 report showed **100% statements, branches, functions, and lines** for files included by [jest.config.ts](jest.config.ts).
+The November 20, 2026 Jest run passed **254 suites, 1,957 tests, and one snapshot**. Its configured V8 report showed **100% statements, branches, functions, and lines** for files included by [jest.config.ts](jest.config.ts).
 
 The percentage excludes source and behavior outside the configured collection. It does not cover all route/deployment boundaries, CSS, live Supabase/Stripe interactions, environment configuration, or customer journeys in a browser. Coverage is a regression measure, not proof of system correctness.
 
@@ -349,6 +349,12 @@ $env:SUPABASE_INTEGRATION_SERVICE_KEY = "<local service-role key>"
 npm run test:db:privacy
 npm run test:db:rpc-security
 npm run test:db:discount-redemption
+npm run test:db:dev-tools-books
+npm run test:db:dev-tools-carts
+npm run test:db:dev-tools-discounts
+npm run test:db:dev-tools-reviews
+npm run test:db:dev-tools-wishlists
+npm run test:db:dev-tools-orders
 ```
 
 The integration suites are restricted to loopback URLs and clean up their own fixtures. Do not point them at production or a customer database.
@@ -458,7 +464,7 @@ NEXT_PUBLIC_HCAPTCHA_SITE_KEY=<hcaptcha-site-key>
 
 `SUPABASE_SECRET_KEY`, `UPSTASH_REDIS_REST_TOKEN`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `CRON_SECRET` are server-only secrets. Never prefix them with `NEXT_PUBLIC_` or expose them to the browser. The Supabase public key and Stripe publishable key are intended for browser use. Configure the matching hCaptcha secret in the Supabase Auth dashboard; application code consumes the site key/token.
 
-The reconciliation endpoint requires `CRON_SECRET`; configure the scheduler to send the matching authorization header. IP-based limiting reads edge-provided headers such as `cf-connecting-ip` or `x-real-ip`. Production must ensure the trusted edge overwrites these headers and that the origin cannot be reached directly by untrusted clients.
+The `/api/cron/reconcile` and `/api/cron/security-audit` endpoints require `CRON_SECRET`; configure any scheduler to send the matching authorization header. DevTools audit events are delivered opportunistically during development actions, with the security-audit endpoint available for manual recovery. Do not schedule that endpoint with Vercel Cron: Vercel invokes cron jobs only on production deployments, where DevTools is disabled. Supabase `pg_cron` deletes `audit_logs` rows older than 90 days daily at 12:00 UTC. IP-based limiting reads edge-provided headers such as `cf-connecting-ip` or `x-real-ip`. Production must ensure the trusted edge overwrites these headers and that the origin cannot be reached directly by untrusted clients.
 
 `DEV_TOOLS_ALLOWED_SUPABASE_URL` is a server-only safety allowlist for destructive `/dev-tools` actions. Set it to the exact API origin of the intended development Supabase project; actions are blocked unless it matches `NEXT_PUBLIC_SUPABASE_DB_URL`. Do not point it at production or a customer database.
 
@@ -512,7 +518,7 @@ Discount preview is informational; final order creation is authoritative. The `2
 
 There is no reviewed production RBAC/admin console. The reconciliation route also requires a correctly configured cron secret and monitored scheduler.
 
-### Public Identity
+### Public Profiles and Community Features
 
 Public profile, review, and wishlist routes follow the [Privacy Model and Data Exposure](#privacy-model-and-data-exposure). Their visibility settings are independent; a private profile does not by itself revoke a public review, public username wishlist, or existing private wishlist bearer link. No social feed, messaging, or moderation workflow is implemented.
 
@@ -521,10 +527,10 @@ Public profile, review, and wishlist routes follow the [Privacy Model and Data E
 - Production rate limits depend on correctly configured Upstash credentials and trusted proxy headers; prevent direct-origin access and header spoofing.
 - Confirm deployed Supabase migrations, RLS policies, and service-role-only RPC permissions before relying on them.
 - CSP includes `'unsafe-inline'` and `'unsafe-eval'`; assess nonce/hash hardening alongside Next.js/MUI/Stripe compatibility.
-- No full WCAG audit, automated axe suite, or browser E2E suite is configured.
+- DevTools mobile and focused accessibility fixes are complete and verified; no complete WCAG audit, automated axe suite, or browser E2E suite is configured for the full application.
 - Existing Lighthouse artifacts record mobile performance 71 and accessibility 90; the artifacts are not current audit runs or accessibility certification.
 - CI currently runs Jest only; lint, production build/type checks, migrations, and integration/E2E tests are not required gates.
-- Audit/security logging is not a complete structured observability, durable delivery, and alerting system.
+- DevTools distributed tracing and automated alerts remain deferred; structured lifecycle logs, console metrics, durable audit outbox delivery, and 90-day retention are implemented for this development-only console.
 - No checked-in `.env.example` or complete deployment-specific environment validation is provided.
 
 ## Roadmap
@@ -554,23 +560,87 @@ The roadmap lists remaining work based on the audited local checkout; implemente
 - [ ] Add sales analytics and controlled bulk catalog/customer operations.
 - [x] Require an explicit `DEV_TOOLS_ALLOWED_SUPABASE_URL` match before destructive seed/reset operations.
 
-- [ ] Make all development seeding and generated-data commands collision-aware, capacity-bounded, and safe to retry:
-  **Current failure evidence:** [generateBook.ts](utils/db/dbSeed/generateBook.ts) checks title duplicates only within the generated array, does not compare with stored books, and has an unbounded loop while filling the requested count. [generateReview.ts](utils/db/dbSeed/generateReview.ts) avoids duplicate `(book_id, user_id)` pairs only within one call, while the database enforces `one_review_per_user_per_book`; [DevToolsService.ts](app/dev-tools/actions/DevToolsService.ts) generates and inserts 50 books/reviews without loading their existing natural keys. Audit the other generators and insert paths as part of this task.
+- [x] Make all development seeding and generated-data commands collision-aware, capacity-bounded, and safe to retry:
+  **Original failure evidence (updated after Step 5):** [generateBook.ts](utils/db/dbSeed/generateBook.ts) previously had an unbounded fill loop; it now plans normalized title/author keys with bounded attempts and additive book commands preflight stored keys. [generateReview.ts](utils/db/dbSeed/generateReview.ts) previously could return fewer than requested; it now plans within finite user/book capacity and additive review commands preflight stored pairs. Multi-table additive writes now authorize once before the first write and compensate failed order/cart batches where possible; remaining checks and integration coverage are tracked below.
 
   **Rate-limit requirement:** `/dev-tools` is currently limited to 10 privileged actions per hour. Treat one user-initiated command as one rate-limited write operation: candidate generation, deduplication, capacity calculation, preflight reads, and internal batches/retries must not consume additional rate-limit hits. Perform the check at most once per command, immediately before beginning its database writes; reject invalid commands, invalid target configuration, and preflight failures before consuming a write allowance. Do not weaken fail-closed behavior or allow internal loops to call the limiter repeatedly.
-  - [ ] Inventory every generator and write path used by full reset and individual commands (`generateBook(s)`, reviews, users, discounts, orders/items, carts/cart items, wishlists); document database unique constraints and each entity's natural/business key.
-  - [ ] Define canonical comparison rules before generating candidates: books by normalized title plus author (case/whitespace-insensitive); reviews by `(user_id, book_id)`; discounts by normalized code; users by normalized email and username; cart/wishlist/order relations by their actual constrained foreign-key pairs.
-  - [ ] Fetch only the existing keys needed for a command, merge them with keys reserved in the current batch, and reject candidates that collide with either set. Do not rely on Faker randomness, UUIDs alone, or a database exception as the normal deduplication strategy.
-  - [ ] Replace retry-until-count loops with bounded candidate generation. Calculate remaining capacity for constrained pairs (especially reviewable user/book combinations) and return an explicit result when the requested count cannot be met; never loop indefinitely or silently return fewer records as success.
-  - [ ] Make requested count semantics explicit: add exactly the requested number of new unique records or fail before writing, unless the UI explicitly offers a partial-count mode and reports requested/available/created counts.
-  - [ ] Preflight complete related batches before inserts: validate references, uniqueness within/across tables, order item composition, discount eligibility/capacity, and generated user identities. Keep generated relationships consistent with the users/books actually present rather than fixed fixture IDs.
-  - [ ] Define partial-failure and retry behavior for multi-table generation. Prefer transactional persistence for a generation batch where practical; otherwise track completed stages, surface partial results, and make retry safe without duplicating records.
-  - [ ] Preserve the 10-per-hour privileged-action limit without charging for generation loops: one limiter check at most per user-requested command, after non-mutating validation/preflight and immediately before writes. Ensure no per-row/per-batch/per-retry checks; test that preflight-only/invalid requests do not consume a write allowance and actual write attempts are limited exactly once.
-  - [ ] Return actionable outcomes to the dev-tools UI (inserted count, skipped collisions if intentionally supported, exhausted capacity, and failed stage); do not report success after unchecked insert errors or ignored `Promise.all` results.
-  - [ ] Add deterministic unit tests for canonical-key collisions, existing-database collisions, batch-internal duplicates, capacity exhaustion, exact-count behavior, concurrent/repeated generation, and each command's error reporting.
-  - [ ] Add local Supabase integration tests that invoke the real generation commands twice and verify no unique-constraint errors, no duplicate natural keys, correct inserted counts, preserved pre-existing rows, and cleanup of test fixtures.
-  - [ ] Keep full reset semantics separate from additive generation: reset may clear only the explicitly allowlisted development database; add commands must never clear or overwrite existing user-created data.
-- [ ] Add structured logs, metrics, traces, alerts, and durable security audit delivery.
+  - [x] Inventory every generator and write path used by full reset and individual commands; findings and database constraints are recorded below.
+  - [x] Define canonical comparison rules before generating candidates: books by normalized title plus author (case/whitespace-insensitive); reviews by `(user_id, book_id)`; discounts by normalized code; users by normalized email and username independently; cart items by `(cart_id, book_id)`; wishlists by `(user_id, book_id)`. Order items have no schema-defined natural key beyond their primary key and foreign keys, so do not impose pair uniqueness. Candidate keys are compared against both stored keys and keys reserved in the current batch.
+  - [x] Fetch only the existing keys needed for a command, merge them with keys reserved in the current batch, and reject candidates that collide with either set. Do not rely on Faker randomness, UUIDs alone, or a database exception as the normal deduplication strategy.
+  - [x] Replace retry-until-count loops with bounded candidate generation. Calculate remaining capacity for constrained pairs (especially reviewable user/book combinations) and fail before writing if the exact requested count cannot be met, reporting the available capacity; never loop indefinitely or silently return fewer records as success.
+  - [x] Make requested count semantics explicit: add exactly the requested number of new unique records or fail before writing, unless the UI explicitly offers a partial-count mode and reports requested/available/created counts.
+  - [x] Preflight complete related batches before inserts: validate references, uniqueness within/across tables, order item composition, discount eligibility/capacity, and generated user identities. Keep generated relationships consistent with the users/books actually present rather than fixed fixture IDs.
+    - [x] Add pre-write reference and basic shape validation for additive sales batches (order users, item books/orders, discount references, duplicate IDs, quantities, and prices).
+    - [x] Validate additive sales order composition and financial consistency before authorization or writes: every order has items, line prices match current books, subtotals match line items, discounts match their referenced rules, and totals match subtotal/discount/shipping/tax.
+    - [x] Validate assigned sales discounts before authorization or writes: active date window, minimum subtotal, supported per-user limits, order status, and remaining global usage capacity.
+    - [x] Validate generated user email and username identities for valid/non-empty values and normalized batch uniqueness before creating Auth identities.
+  - [x] Define partial-failure and retry behavior for multi-table generation. Prefer transactional persistence for a generation batch where practical; otherwise track completed stages, surface partial results, and make retry safe without duplicating records.
+  - [x] Preserve the 10-per-hour privileged-action limit without charging for generation loops: one limiter check at most per user-requested command, after non-mutating validation/preflight and immediately before writes. Ensure no per-row/per-batch/per-retry checks; test that preflight-only/invalid requests do not consume a write allowance and actual write attempts are limited exactly once.
+  - [x] Return actionable outcomes to the dev-tools UI (inserted count, skipped collisions if intentionally supported, exhausted capacity, and failed stage); do not report success after unchecked insert errors or ignored `Promise.all` results.
+  - [x] Add deterministic unit tests for canonical-key collisions, existing-database collisions, batch-internal duplicates, capacity exhaustion, exact-count behavior, sequential repeated generation, cleanup failures, and command error reporting.
+  - [x] Extract reusable service helpers from `DevToolsService.ts` into `DevToolsServiceUtils.ts` and add a focused `DevToolsServiceUtils` test file.
+  - [x] Evaluate concurrent additive writes against local Supabase (2026-11-11): the local database had 100 books and 5 discounts with no normalized-key collisions. A controlled concurrent insert probe confirmed both identical book title/author pairs and identical discount codes were accepted (2 of 2 inserts each); probe rows were removed.
+    - Decision: add a case-insensitive unique constraint for discount codes, which checkout trims and uppercases before exact-code lookup. Do not add global uniqueness for book title/author because different editions can share those fields; use an atomic dev-tools-scoped write guard if concurrent additive book generation must be prevented.
+  - [x] Add a case-insensitive database uniqueness guard for discount codes, validated with a concurrent insert integration test.
+  - [x] Add an atomic dev-tools-scoped guard for concurrent additive book writes without imposing global title/author uniqueness; the guarded insert RPC serializes additive book batches and checks natural-key conflicts within its transaction.
+  - [x] Add local Supabase repeat-run and fixture-preservation integration tests:
+    - [x] Books: exact inserted counts on repeat runs, distinct natural keys, pre-existing fixture preserved, and test rows cleaned up.
+    - [x] Discounts: exact inserted counts on repeat runs, distinct normalized codes, pre-existing fixture preserved, and test rows cleaned up.
+    - [x] Reviews: exact inserted counts on repeat runs, distinct user/book pairs, pre-existing fixture preserved, and test rows cleaned up.
+    - [x] Wishlists: exact inserted counts on repeat runs, distinct user/book pairs, pre-existing fixture preserved, and test rows cleaned up.
+      - [x] Plan requested wishlist pairs without materializing the full user/book Cartesian product; capacity is still checked exactly before writes.
+    - [x] Orders: complete order/item batches use current database users/books and only test-owned fixtures are cleaned up.
+    - [x] Carts: exact cart/item batches use current database users/books, preserve a pre-existing cart, and clean up test-owned rows.
+  - [x] Keep full reset semantics separate from additive generation: the full-reset action and seed runner both require development mode and an exact allowlisted database target before creating an admin client or clearing data. Additive generation commands remain separate handlers and insert only new rows; rollback paths target only IDs confirmed as created by that command.
+
+  **Generator/write-path inventory (2026-11-01):**
+
+  | Data | Generator/write paths | Database uniqueness / relationship constraints | Legacy risk to address |
+  | --- | --- | --- | --- |
+  | Books | `generateBook.ts`; full reset `seedCatalog`; `addBooks` | Primary key; Stripe product ID unique. No global unique title/author constraint. | Additive command preflights title/author keys and inserts through a transaction-scoped advisory-lock RPC that rejects concurrent natural-key conflicts. |
+  | Reviews | `generateReview.ts`; full reset `seedMarketActivity`; `reviewBomb` | Primary key; unique `(user_id, book_id)`; book/user foreign keys. | Additive command now loads existing `(user_id, book_id)` keys before planning, then fails on insufficient remaining capacity. |
+  | Users / Auth identities | `generateUsers.ts`; full reset `seedIdentities` via Supabase Auth then `users` | `users.id` primary key and username unique; Auth email uniqueness is enforced by Supabase Auth. | Batch email/username candidates are checked with bounded attempts. Full-reset identity creation now removes previously created Auth identities if a later identity/profile stage fails and reports cleanup failures. |
+  | Discounts | `generateDiscounts.ts`; full reset `seedCatalog`; `seedDiscounts` | Primary key; Stripe coupon ID unique; unique index on `upper(btrim(code))`. | Additive command preflights normalized codes; the unique index rejects concurrent case/space variants. |
+  | Orders and order items | `generateOrders.ts`; full reset `seedMarketActivity`; `addSales` | Order primary key; Stripe session/payment-intent IDs unique; item primary key and order/book foreign keys. No unique `(order_id, book_id)` constraint. | Generator now receives the users selected/created by its caller and uses their IDs instead of fixture IDs. Repeated books within an order remain allowed by schema and generator. |
+  | Order discounts | `generateOrders.ts`; full reset and `addSales` | Primary key and order/discount foreign keys; no unique constraint, but `reserve_checkout_discount` rejects applying the same discount twice to one order. | Generator tracks usage only within one invocation; generated orders must remain consistent with discount reservations/status transitions. |
+  | Shopping carts/items | Full reset `seedMarketActivity`; `addCarts` | Cart primary key/user foreign key; item primary key and unique `(cart_id, book_id)`. | Additive command uses fetched current user/book IDs and plans items before writing. It removes confirmed inserted carts/items after later-stage failures; ambiguous insert outcomes require verification before retrying. |
+  | Wishlists | Full reset `seedMarketActivity`; `addWishlists` | Primary key; unique `(user_id, book_id)`; user/book foreign keys. | Additive command reads current pairs and filters them, but full reset path does not share that preflight helper. |
+
+  **Exact-count behavior:** Generation commands are all-or-nothing with respect to the requested count: if preflight shows insufficient capacity, return the requested and available counts without writing any records. Do not silently downgrade to a partial result.
+
+  **Rate-limit contract:** One user-initiated command is one write operation. Validate input, plan candidates, calculate capacity, and perform preflight reads before checking the limiter. If these steps fail, do not consume an allowance. Check the 10/hour limiter at most once per command, immediately before the first database write; internal batches or retries do not check it again. Keep enforcement fail-closed.
+
+  **Execution order:** (1) inventory/schema audit (complete); (2) canonical keys and exact-count/rate-limit behavior (complete); (3) bounded, pure candidate planning and capacity reporting (complete); (4) additive-command existing-key preflight and current relationship IDs (complete); (5) single write authorization boundary, staged failure reporting, compensation, and write-result checks (complete); (6) add deterministic unit coverage (complete); (7) add local-Supabase repeat-run and fixture-preservation integration tests (complete); (8) validate dev-tools UI feedback and reset/additive separation (complete: command success/error messages are surfaced, reset uses its dedicated action, and additive commands use the command action). Keep each numbered stage as a separate task/PR-sized change; do not begin the next stage until its predecessor is reviewed and tested.
+
+- [x] Bring Jest coverage for all `app/dev-tools/` production code to 100% statements, branches, functions, and lines. Coverage was explicitly collected across the full directory and all uncovered behavior was tested.
+  - [x] Cover every DevTools repository query path, including order/cart rollback deletes (100% statements, branches, functions, and lines).
+- [x] Add concise, accurate JSDoc to application functions where it adds useful context, documenting purpose, parameters, and return values so code is easier to revisit and maintain. Avoid duplicating information already clear from names and types.
+
+- [x] Complete DevTools structured logging, metrics, and durable security audit delivery; distributed tracing and automated alerts are deferred for this personal, development-only project.
+  - [x] Record DevTools admin actions and rejected access attempts with authenticated actor IDs where available and action/outcome metadata in `audit_logs`.
+  - [x] Define audit-delivery requirements: persist an audit intent before any privileged DevTools mutation and do not proceed if that intent cannot be stored; retry delivery of completion/outcome events; retain audit rows for 90 days, then delete older entries automatically.
+  - [x] Implement and validate the durable outbox, protected worker endpoint, retries, stale-intent recovery, and idempotent delivery; add tests for write failures and recovery.
+  - [x] Attempt outbox delivery after DevTools audit events are queued and keep the protected endpoint for manual recovery. Do not configure Vercel Cron: it runs only on production deployments, where DevTools is disabled.
+  - [x] Use Supabase `pg_cron` to delete `audit_logs` entries older than 90 days daily at 12:00 UTC; verify scheduled-job registration and retention behavior locally.
+  - [x] Add structured DevTools command lifecycle logs for validated commands and full resets via `console.info`; include action, command where applicable, actor ID when known, outcome, and duration, without raw error details.
+  - [x] Reuse structured lifecycle events for command volume, duration, and outcomes, and emit a low-cardinality rate-limit rejection event without actor/IP data; test emitted events. Metrics are development-console signals, not persistent aggregates or a dashboard.
+  - [x] Defer distributed tracing for the personal, development-only DevTools: existing lifecycle logs already capture action duration/outcome, and there is no tracing backend. Revisit stage-level diagnostics if troubleshooting needs arise.
+  - [x] Defer automated DevTools alerts for this personal, development-only project; failures are logged to the console and audit delivery can be inspected or manually recovered through the protected endpoint. Revisit if DevTools becomes an always-on service or an alerting channel is added.
+
+- [x] Complete DevTools accessibility and mobile verification.
+  - [x] Assess DevTools keyboard navigation, focus, names, live announcements, and text contrast in the browser at 320px and desktop widths; document findings below. This was a browser/DOM assessment, not a screen-reader audit.
+    - Finding: the action buttons and Clear Buffer control have accessible names and are reachable in keyboard order; native focus outlines are visible. The Reset control's name does not communicate its destructive effect, though a warning is adjacent.
+    - Finding: the scrolling System Log has no `role="log"`/live-region semantics and is skipped in keyboard tab order, so new entries are not announced and the log cannot be deliberately keyboard-scrolled.
+    - Finding: slate-400 text on white measures about 2.63:1 (telemetry labels and action descriptions); slate-600 on black measures about 2.78:1 (log timestamps). Both are below 4.5:1 for normal text.
+    - Finding: the shared root layout's `<main>` wraps the DevTools page's own `<main>`, creating nested main landmarks.
+    - Finding: DevTools scan/pulse animations have no `prefers-reduced-motion` override.
+  - [x] Fix accessibility findings in focused changes and add automated checks where practical.
+    - [x] Converted the DevTools inner `<main>` to a neutral wrapper, responsive heading, keyboard-focusable named log region, separate polite status feedback, destructive reset name, and darker accessible text.
+    - [x] Added scoped `prefers-reduced-motion` overrides and disabled smooth log scrolling when reduced motion is preferred.
+    - [x] Verified the focused component/page test suite: 54 tests pass across the System Log, action controls, telemetry, and page.
+  - [x] Assess the DevTools layout at 320px, 375px, 768px, and 1280px browser widths. At 320px, document width is 326px; the 60px heading reaches x=326px and causes 6px of horizontal overflow. No overflow was measured at the wider viewports. Action controls remain within the viewport and their labels wrap; measured heights range from 41px to 61px.
+  - [x] Fix mobile findings and verify the updated layouts at the same target viewports.
+    - [x] Reduced the 320px heading size and verified browser document widths at 320, 375, 768, and 1280px: 305, 360, 753, and 1265px respectively, with no horizontal overflow.
 
 ### 4. Experience and Accessibility
 
@@ -580,6 +650,12 @@ The roadmap lists remaining work based on the audited local checkout; implemente
 - [ ] Add automated axe checks for key customer journeys.
 - [ ] Regenerate comparable mobile/desktop reports and improve the mobile performance baseline.
 - [ ] Verify contrast, visible focus, reduced motion, zoom, and responsive reflow.
+- [ ] Mobile improvements:
+  - [ ] Improve apps header/nav layout size, spacing, hide/show behavior, and touch targets.
+  - [ ] Improve Bestsellers output and spacing on small screens. Currently the book output is partially visible and partially clipped on small screens.
+  - [ ] Privacy banner keeps appearing even when the user has accepted it. Fix the cookie persistence and/or banner dismissal behavior.
+  - [ ] Improve cart output on mobile. Keep it full screen as scrolling it shifts its view.
+  - [ ] Verify all components on mobile and small screens, including checkout, forms, and dev-tools. Ensure they are usable and accessible.
 
 ### 5. Security and Reliability
 
@@ -626,6 +702,6 @@ Faker-generated related data supports UI development and test setup. Full reset 
 
 ## Conclusion
 
-The checked-out repository provides a broad bookstore prototype with domain-oriented code, five committed database migrations, database-backed webhook idempotency, atomic discount reservation, and comprehensive configured Jest coverage. The October 23, 2026 local Jest (243 suites and 1,810 tests), lint, and production-build checks passed with the current uncommitted development-tools changes. These results do not verify the opt-in database suites, a deployed Supabase project's migration/RLS state, or live Stripe behavior.
+The checked-out repository provides a broad bookstore prototype with domain-oriented code, five committed database migrations, database-backed webhook idempotency, atomic discount reservation, and comprehensive configured Jest coverage. The November 20, 2026 local Jest (254 suites and 1,957 tests), lint, and production-build checks passed with the development-tools changes. These results do not verify the opt-in database suites, a deployed Supabase project's migration/RLS state, or live Stripe behavior.
 
 Before production commerce, address reconciliation error handling. Then validate migrations, RLS, proxy trust, cron delivery, payment recovery, tax/shipping behavior, and accessibility in production-like environments. The personal-project dev console remains development-only, service-role privileged, and destructive by design. This assessment describes the current local changes based on commit `bf2e178`.

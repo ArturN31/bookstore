@@ -26,15 +26,15 @@ export default async function DevToolsPage() {
 
     return (
         <div className="text-gunmetal selection:bg-gunmetal selection:text-yellow min-h-screen bg-[#f1f5f9]">
-            <main className="mx-auto max-w-375 space-y-12 p-6 md:p-12">
+            <div className="mx-auto max-w-375 space-y-12 p-6 md:p-12">
                 <header className="border-gunmetal border-b-4 pb-10">
                     <div className="flex items-center gap-3 italic">
                         <div className="bg-yellow h-6 w-2" />
-                        <h1 className="text-6xl font-black tracking-tighter uppercase">
+                        <h1 className="text-4xl font-black tracking-tighter uppercase xs:text-5xl md:text-6xl">
                             System Console
                         </h1>
                     </div>
-                    <p className="mt-4 font-mono text-xs font-bold tracking-[0.2em] text-slate-500 uppercase">
+                    <p className="mt-4 font-mono text-xs font-bold tracking-[0.2em] text-slate-600 uppercase">
                         Orchestrator // Local Development Environment
                     </p>
                 </header>
@@ -52,10 +52,10 @@ export default async function DevToolsPage() {
 
                 <DatabaseActions />
 
-                <footer className="pt-8 text-center font-mono text-[10px] font-black tracking-[0.5em] text-slate-400 uppercase">
+                <footer className="pt-8 text-center font-mono text-[10px] font-black tracking-[0.5em] text-slate-600 uppercase">
                     Supabase Admin Engine // Status: Active
                 </footer>
-            </main>
+            </div>
         </div>
     );
 }

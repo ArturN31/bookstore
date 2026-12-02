@@ -6,10 +6,11 @@ jest.mock('@/utils/security/securityAuditLogger', () => ({
 }));
 
 jest.mock('@/app/dev-tools/components/DatabaseActions/SeedControl', () => ({
-    SeedControl: ({ type }: { type: string }) => (
+    SeedControl: ({ type, description }: { type: string; description?: string }) => (
         <div
             data-testid="seed-control"
             data-type={type}
+            data-description={description}
         >
             SeedControl
         </div>
@@ -42,6 +43,10 @@ describe('ControlModule', () => {
         render(<ControlModule {...defaultProps} />);
 
         expect(screen.getByText('Test description')).toBeInTheDocument();
+        expect(screen.getByText('Test description')).toHaveAttribute(
+            'id',
+            'seed-control-description-add_books',
+        );
     });
 
     it('should render SeedControl with correct type', () => {

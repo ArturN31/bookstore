@@ -161,3 +161,23 @@
 #telemetry-unit.animate-system-shake {
     animation: system-shake 0.15s infinite;
 }
+
+@media (prefers-reduced-motion: reduce) {
+    .crt-container *,
+    .crt-container::before,
+    #telemetry-unit.animate-system-shake,
+    .animate-terminal-sync,
+    .animate-system-shake,
+    .animate-pulse,
+    .animate-in {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    .scanline-beam,
+    .scanline-overlay {
+        display: none;
+    }
+}

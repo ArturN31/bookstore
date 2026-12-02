@@ -38,6 +38,42 @@ export type Database = {
         }
         Relationships: []
       }
+      dev_tools_audit_outbox: {
+        Row: {
+          attempts: number
+          created_at: string
+          event_type: string
+          id: string
+          last_error: string | null
+          metadata: Json
+          next_attempt_at: string
+          status: string
+          user_id: string | null
+        }
+        Insert: {
+          attempts?: number
+          created_at?: string
+          event_type: string
+          id?: string
+          last_error?: string | null
+          metadata?: Json
+          next_attempt_at?: string
+          status?: string
+          user_id?: string | null
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          event_type?: string
+          id?: string
+          last_error?: string | null
+          metadata?: Json
+          next_attempt_at?: string
+          status?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       book_reviews: {
         Row: {
           book_id: string
@@ -628,6 +664,20 @@ export type Database = {
       cancel_user_order: {
         Args: { p_order_id: string; p_user_id: string }
         Returns: Json
+      }
+      insert_dev_tool_books: {
+        Args: { p_books: Json }
+        Returns: {
+          author: string
+          id: string
+          title: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "books"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       get_public_profile: {
         Args: { target_username: string }
