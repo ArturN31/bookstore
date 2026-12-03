@@ -299,7 +299,7 @@ Zod validation and shared Supabase error utilities are used across important bou
 
 Tests in [__tests__/](__tests__/) cover app/components, domain actions/services/repositories/schemas, hooks, providers/reducers, and utilities. Framework and external-service mocks are in [__mocks__/](__mocks__/). The standard Jest suite excludes opt-in database integration tests.
 
-The local Supabase integration suites cover privacy behavior, commerce RPC role permissions, checkout discount redemption, and repeat-run book, discount, review, and wishlist generation in dev-tools, plus additive order and cart generation. They require a running local Supabase stack and loopback endpoint; commands are `npm run test:db:privacy`, `npm run test:db:rpc-security`, `npm run test:db:discount-redemption`, `npm run test:db:dev-tools-books`, `npm run test:db:dev-tools-discounts`, `npm run test:db:dev-tools-reviews`, `npm run test:db:dev-tools-wishlists`, `npm run test:db:dev-tools-orders`, and `npm run test:db:dev-tools-carts`. On October 26, 2026, the first three suites passed locally (4 privacy tests, 2 RPC-permission tests, and 4 discount-redemption tests). The dev-tools book, discount, review, wishlist, order, and cart integration tests are validated against local Supabase. The local migration history lists all eight checked-in migrations as applied. This verifies the local Supabase environment only; deployed database migration state and policies were not inspected. There is no configured browser E2E suite, and mocks do not establish live Stripe delivery or deployed database correctness.
+The local Supabase integration suites cover privacy behavior, commerce RPC role permissions, checkout discount redemption and webhook recovery, and repeat-run book, discount, review, and wishlist generation in dev-tools, plus additive order and cart generation. They require a running local Supabase stack and loopback endpoint; commands are `npm run test:db:privacy`, `npm run test:db:rpc-security`, `npm run test:db:discount-redemption`, `npm run test:db:checkout-webhook-recovery`, `npm run test:db:dev-tools-books`, `npm run test:db:dev-tools-discounts`, `npm run test:db:dev-tools-reviews`, `npm run test:db:dev-tools-wishlists`, `npm run test:db:dev-tools-orders`, and `npm run test:db:dev-tools-carts`. On October 26, 2026, the first three suites passed locally (4 privacy tests, 2 RPC-permission tests, and 4 discount-redemption tests). The dev-tools book, discount, review, wishlist, order, and cart integration tests are validated against local Supabase. On December 3, 2026, all 11 checked-in migrations were applied to the local stack. This verifies the local Supabase environment only; deployed database migration state and policies were not inspected. There is no configured browser E2E suite, and mocks do not establish live Stripe delivery or deployed database correctness.
 
 ### Current Coverage
 
@@ -506,7 +506,7 @@ See [Known Issues & Limitations](#known-issues--limitations) and [Future Roadmap
 
 1. **Tax and shipping scope:** tax defaults to zero, and shipping methods/prices use UK postcode zones; confirm applicable business, tax, and fulfillment requirements.
 2. **Payment scope:** the UI supports Stripe card payment only. Alternative payment methods are not implemented as complete server-validated flows.
-3. **Cross-system recovery:** Stripe and Supabase do not share a transaction. Checkout now attempts to recover an order after an ambiguous RPC result and cancel an orphaned PaymentIntent when no order exists, but partial failures, deployment configuration, and all retry paths still require integration testing and operational alerting.
+3. **Cross-system recovery:** Stripe and Supabase do not share a transaction. Checkout attempts to recover an order after an ambiguous RPC result and cancel an orphaned PaymentIntent when no order exists. A local integration test now covers replaying an initially unmatched webhook after its order appears; Stripe test-mode delivery, other partial failures, deployment configuration, and remaining retry paths still need verification.
 
 ### Discounts and Promotions
 
@@ -542,7 +542,11 @@ The roadmap lists remaining work based on the audited local checkout; implemente
 ### 1. Checkout and Commerce Completion
 
 - [ ] Run the discount redemption integration suite and verify migration application in disposable and production-like Supabase environments.
+  - [x] Local verification (2026-12-03): all 4 discount-redemption integration tests passed. The initial local migration check showed all 10 then-checked-in migrations applied, including `20261022130000_enforce_checkout_discount_redemptions.sql`; after the webhook-recovery migration, the local history showed all 11 applied. The maintainer confirms the local schema is current with live; live migration history was not queried directly.
+  - [ ] Independently verify migration history in any separate disposable and production-like Supabase environments.
 - [ ] Test payment/webhook failure and retry flows against disposable Supabase and Stripe test environments.
+  - [x] Local webhook recovery: retain and replay the same `order_not_found` event ID when its order appears. Reconciliation route tests passed (16 tests), and the combined local discount, webhook-recovery, and RPC-permission integration suites passed (7 tests).
+  - [ ] Verify Stripe test-mode delivery/retries and remaining payment/webhook failure paths.
 - [ ] Confirm tax calculation, shipping coverage/pricing, cancellation, refund, and order-state requirements.
 - [ ] Add alternative payment methods only as complete server-validated and recoverable flows.
 
@@ -702,6 +706,6 @@ Faker-generated related data supports UI development and test setup. Full reset 
 
 ## Conclusion
 
-The checked-out repository provides a broad bookstore prototype with domain-oriented code, five committed database migrations, database-backed webhook idempotency, atomic discount reservation, and comprehensive configured Jest coverage. The November 20, 2026 local Jest (254 suites and 1,957 tests), lint, and production-build checks passed with the development-tools changes. These results do not verify the opt-in database suites, a deployed Supabase project's migration/RLS state, or live Stripe behavior.
+The checked-out repository provides a broad bookstore prototype with domain-oriented code, 11 checked-in database migrations, database-backed webhook idempotency, atomic discount reservation, and comprehensive configured Jest coverage. The November 20, 2026 local Jest (254 suites and 1,957 tests), lint, and production-build checks passed with the development-tools changes. These results do not verify a deployed Supabase project's migration/RLS state or live Stripe behavior.
 
-Before production commerce, address reconciliation error handling. Then validate migrations, RLS, proxy trust, cron delivery, payment recovery, tax/shipping behavior, and accessibility in production-like environments. The personal-project dev console remains development-only, service-role privileged, and destructive by design. This assessment describes the current local changes based on commit `bf2e178`.
+Before production commerce, verify Stripe test-mode delivery and remaining reconciliation failure paths. Then validate migrations, RLS, proxy trust, cron delivery, payment recovery, tax/shipping behavior, and accessibility in production-like environments. The personal-project dev console remains development-only, service-role privileged, and destructive by design. This assessment describes the current local changes based on commit `bf2e178`.

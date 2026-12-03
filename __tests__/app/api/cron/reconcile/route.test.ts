@@ -655,7 +655,7 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         expect(json.summary.errors.length).toBeGreaterThan(0);
     });
 
-    it('does not replay a matched webhook event when deleting its unmatched record fails', async () => {
+    it('replays a matched webhook event without deleting its recovery record', async () => {
         const mockOrdersSelect = jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
                 not: jest.fn().mockReturnValue({
@@ -690,9 +690,7 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
                 }),
             }),
         });
-        const mockDeleteEq = jest.fn().mockResolvedValue({
-            error: { message: 'Database delete failed' },
-        });
+        const mockDelete = jest.fn();
 
         mockSupabase.from.mockImplementation((table: string) => {
             if (table === 'orders')
@@ -704,7 +702,7 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
             if (table === 'webhook_events')
                 return {
                     select: mockEventsSelect,
-                    delete: jest.fn().mockReturnValue({ eq: mockDeleteEq }),
+                    delete: mockDelete,
                 };
             return {};
         });
@@ -713,6 +711,7 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
             type: 'payment_intent.succeeded',
             data: { object: { id: 'pi_matched' } },
         } as unknown as Awaited<ReturnType<typeof stripe.events.retrieve>>);
+        mockSupabase.rpc.mockResolvedValue({ data: { success: true }, error: null });
 
         const response = await GET(createRequest('Bearer test_cron_secret'));
         const json = (await response.json()) as {
@@ -722,11 +721,83 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
 
         expect(response.status).toBe(200);
         expect(json.success).toBe(true);
-        expect(mockDeleteEq).toHaveBeenCalledWith('event_id', 'evt_delete_failed');
-        expect(mockSupabase.rpc).not.toHaveBeenCalled();
+        expect(mockDelete).not.toHaveBeenCalled();
+        expect(mockSupabase.rpc).toHaveBeenCalledWith('handle_stripe_webhook_transaction', {
+            p_event_id: 'evt_delete_failed',
+            p_event_type: 'payment_intent.succeeded',
+            p_payment_intent_id: 'pi_matched',
+        });
+        expect(json.summary.processedUnmatchedEvents).toBe(1);
+        expect(json.summary.errors).toHaveLength(0);
+    });
+
+    it('does not count an unsuccessful RPC result as a processed unmatched event', async () => {
+        const mockOrdersSelect = jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+                not: jest.fn().mockReturnValue({
+                    lt: jest.fn().mockReturnValue({
+                        limit: jest.fn().mockResolvedValue({ data: [], error: null }),
+                    }),
+                }),
+            }),
+        });
+        const mockEventsSelect = jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+                lt: jest.fn().mockReturnValue({
+                    limit: jest.fn().mockResolvedValue({
+                        data: [
+                            {
+                                event_id: 'evt_unprocessed',
+                                event_type: 'payment_intent.succeeded',
+                                created_at: new Date().toISOString(),
+                                status: 'order_not_found',
+                            },
+                        ],
+                        error: null,
+                    }),
+                }),
+            }),
+        });
+        const mockOrderMatchSelect = jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+                single: jest.fn().mockResolvedValue({
+                    data: { id: 'ord_matched' },
+                    error: null,
+                }),
+            }),
+        });
+
+        mockSupabase.from.mockImplementation((table: string) => {
+            if (table === 'orders')
+                return {
+                    select: jest.fn((fields?: string) =>
+                        fields === 'id' ? mockOrderMatchSelect() : mockOrdersSelect(),
+                    ),
+                };
+            if (table === 'webhook_events') return { select: mockEventsSelect };
+            return {};
+        });
+        jest.mocked(stripe.events.retrieve).mockResolvedValue({
+            id: 'evt_unprocessed',
+            type: 'payment_intent.succeeded',
+            data: { object: { id: 'pi_matched' } },
+        } as unknown as Awaited<ReturnType<typeof stripe.events.retrieve>>);
+        mockSupabase.rpc.mockResolvedValue({
+            data: { success: false, error: 'INVALID_STATE_TRANSITION' },
+            error: null,
+        });
+
+        const response = await GET(createRequest('Bearer test_cron_secret'));
+        const json = (await response.json()) as {
+            success: boolean;
+            summary: { processedUnmatchedEvents: number; errors: string[] };
+        };
+
+        expect(response.status).toBe(200);
+        expect(json.success).toBe(true);
         expect(json.summary.processedUnmatchedEvents).toBe(0);
         expect(json.summary.errors).toContain(
-            'Event evt_delete_failed reconciliation error: Failed to delete webhook event before replay: Database delete failed',
+            'Event evt_unprocessed RPC error: INVALID_STATE_TRANSITION',
         );
     });
 

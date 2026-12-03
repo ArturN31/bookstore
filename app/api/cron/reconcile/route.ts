@@ -13,6 +13,20 @@ export interface ReconciliationSummary {
 
 type SupabaseClientInstance = Awaited<ReturnType<typeof createAdminClient>>;
 
+function getRpcFailureMessage(
+    result: unknown,
+    error: { message: string } | null,
+): string | null {
+    if (error) return error.message;
+    if (!result || typeof result !== 'object' || Array.isArray(result))
+        return 'RPC returned an invalid result.';
+
+    if ('success' in result && result.success === true) return null;
+    return 'error' in result && typeof result.error === 'string'
+        ? result.error
+        : 'RPC returned an unsuccessful result.';
+}
+
 /**
  * Validates the incoming request authorization header against the server CRON_SECRET.
  */
@@ -67,7 +81,7 @@ async function processStaleOrders(
 
             if (mappedEventType) {
                 const reconciliationEventId = `recon_ord_${order.id}_${Date.now()}`;
-                const { error: rpcError } = await supabase.rpc(
+                const { data: rpcResult, error: rpcError } = await supabase.rpc(
                     'handle_stripe_webhook_transaction',
                     {
                         p_event_id: reconciliationEventId,
@@ -76,8 +90,8 @@ async function processStaleOrders(
                     },
                 );
 
-                if (rpcError)
-                    summary.errors.push(`Order ${order.id} RPC error: ${rpcError.message}`);
+                const rpcFailure = getRpcFailureMessage(rpcResult, rpcError);
+                if (rpcFailure) summary.errors.push(`Order ${order.id} RPC error: ${rpcFailure}`);
                 else summary.processedStaleOrders++;
             }
         } catch (err: unknown) {
@@ -119,17 +133,7 @@ async function processUnmatchedEvents(
                     .single();
 
                 if (matchingOrder) {
-                    const { error: deleteError } = await supabase
-                        .from('webhook_events')
-                        .delete()
-                        .eq('event_id', event.event_id);
-
-                    if (deleteError)
-                        throw new Error(
-                            `Failed to delete webhook event before replay: ${deleteError.message}`,
-                        );
-
-                    const { error: rpcError } = await supabase.rpc(
+                    const { data: rpcResult, error: rpcError } = await supabase.rpc(
                         'handle_stripe_webhook_transaction',
                         {
                             p_event_id: event.event_id,
@@ -138,9 +142,10 @@ async function processUnmatchedEvents(
                         },
                     );
 
-                    if (rpcError)
+                    const rpcFailure = getRpcFailureMessage(rpcResult, rpcError);
+                    if (rpcFailure)
                         summary.errors.push(
-                            `Event ${event.event_id} RPC error: ${rpcError.message}`,
+                            `Event ${event.event_id} RPC error: ${rpcFailure}`,
                         );
                     else summary.processedUnmatchedEvents++;
                 }

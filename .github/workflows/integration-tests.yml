@@ -52,6 +52,8 @@ jobs:
             - name: Run Checkout Discount Redemption Integration Tests
               run: npm run test:db:discount-redemption
 
+            - name: Run Checkout Webhook Recovery Integration Tests
+              run: npm run test:db:checkout-webhook-recovery
             - name: Run Dev Tools Unique Books Seeding Integration Test
               run: npm run test:db:dev-tools-books
 
