@@ -126,11 +126,16 @@ async function processUnmatchedEvents(
             const paymentIntent = stripeEvent.data.object as Stripe.PaymentIntent;
 
             if (paymentIntent && paymentIntent.id) {
-                const { data: matchingOrder } = await supabase
+                const { data: matchingOrder, error: matchingOrderError } = await supabase
                     .from('orders')
                     .select('id')
                     .eq('stripe_payment_intent_id', paymentIntent.id)
-                    .single();
+                    .maybeSingle();
+
+                if (matchingOrderError)
+                    throw new Error(
+                        `Failed to look up matching order: ${matchingOrderError.message}`,
+                    );
 
                 if (matchingOrder) {
                     const { data: rpcResult, error: rpcError } = await supabase.rpc(

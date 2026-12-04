@@ -595,11 +595,13 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
                 }),
             }),
         });
-
         const mockOrderMatchSelect = jest.fn().mockReturnValue({
-            eq: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({ data: { id: 'ord_matched' }, error: null }),
-            }),
+            eq: jest.fn().mockImplementation((_column: string, paymentIntentId: string) => ({
+                maybeSingle: jest.fn().mockResolvedValue({
+                    data: paymentIntentId === 'pi_unmatched' ? null : { id: 'ord_matched' },
+                    error: null,
+                }),
+            })),
         });
 
         const mockDeleteEq = jest.fn().mockResolvedValue({ error: null });
@@ -653,6 +655,10 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         expect(res.status).toBe(200);
         expect(json.success).toBe(true);
         expect(json.summary.errors.length).toBeGreaterThan(0);
+        expect(json.summary.errors.some((error) => error.startsWith('Event evt_no_match '))).toBe(
+            false,
+        );
+        expect(mockSupabase.rpc).toHaveBeenCalledTimes(1);
     });
 
     it('replays a matched webhook event without deleting its recovery record', async () => {
@@ -684,7 +690,7 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         });
         const mockOrderMatchSelect = jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({
+                maybeSingle: jest.fn().mockResolvedValue({
                     data: { id: 'ord_matched' },
                     error: null,
                 }),
@@ -731,6 +737,73 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         expect(json.summary.errors).toHaveLength(0);
     });
 
+    it('records an unmatched-event order lookup failure instead of silently skipping it', async () => {
+        const mockOrdersSelect = jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+                not: jest.fn().mockReturnValue({
+                    lt: jest.fn().mockReturnValue({
+                        limit: jest.fn().mockResolvedValue({ data: [], error: null }),
+                    }),
+                }),
+            }),
+        });
+        const mockEventsSelect = jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+                lt: jest.fn().mockReturnValue({
+                    limit: jest.fn().mockResolvedValue({
+                        data: [
+                            {
+                                event_id: 'evt_order_lookup_error',
+                                event_type: 'payment_intent.succeeded',
+                                created_at: new Date().toISOString(),
+                                status: 'order_not_found',
+                            },
+                        ],
+                        error: null,
+                    }),
+                }),
+            }),
+        });
+        const mockOrderMatchSelect = jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+                maybeSingle: jest.fn().mockResolvedValue({
+                    data: null,
+                    error: { message: 'Database read failed' },
+                }),
+            }),
+        });
+
+        mockSupabase.from.mockImplementation((table: string) => {
+            if (table === 'orders')
+                return {
+                    select: jest.fn((fields?: string) =>
+                        fields === 'id' ? mockOrderMatchSelect() : mockOrdersSelect(),
+                    ),
+                };
+            if (table === 'webhook_events') return { select: mockEventsSelect };
+            return {};
+        });
+        jest.mocked(stripe.events.retrieve).mockResolvedValue({
+            id: 'evt_order_lookup_error',
+            type: 'payment_intent.succeeded',
+            data: { object: { id: 'pi_order_lookup_error' } },
+        } as unknown as Awaited<ReturnType<typeof stripe.events.retrieve>>);
+
+        const response = await GET(createRequest('Bearer test_cron_secret'));
+        const json = (await response.json()) as {
+            success: boolean;
+            summary: { processedUnmatchedEvents: number; errors: string[] };
+        };
+
+        expect(response.status).toBe(200);
+        expect(json.success).toBe(true);
+        expect(mockSupabase.rpc).not.toHaveBeenCalled();
+        expect(json.summary.processedUnmatchedEvents).toBe(0);
+        expect(json.summary.errors).toContain(
+            'Event evt_order_lookup_error reconciliation error: Failed to look up matching order: Database read failed',
+        );
+    });
+
     it('does not count an unsuccessful RPC result as a processed unmatched event', async () => {
         const mockOrdersSelect = jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
@@ -760,7 +833,7 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         });
         const mockOrderMatchSelect = jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({
+                maybeSingle: jest.fn().mockResolvedValue({
                     data: { id: 'ord_matched' },
                     error: null,
                 }),
@@ -840,7 +913,9 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
 
         const mockOrderMatchSelect = jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({ data: { id: 'ord_123' }, error: null }),
+                maybeSingle: jest
+                    .fn()
+                    .mockResolvedValue({ data: { id: 'ord_123' }, error: null }),
             }),
         });
 
