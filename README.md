@@ -545,7 +545,8 @@ The roadmap lists remaining work based on the audited local checkout; implemente
   - [x] Local verification (2026-12-03): all 4 discount-redemption integration tests passed. The initial local migration check showed all 10 then-checked-in migrations applied, including `20261022130000_enforce_checkout_discount_redemptions.sql`; after the webhook-recovery migration, the local history showed all 11 applied. The maintainer confirms the local schema is current with live; live migration history was not queried directly.
   - [ ] Independently verify migration history in any separate disposable and production-like Supabase environments.
 - [ ] Test payment/webhook failure and retry flows against disposable Supabase and Stripe test environments.
-  - [x] Local webhook recovery: retain and replay the same `order_not_found` event ID when its order appears. Reconciliation route tests passed (16 tests), and the combined local discount, webhook-recovery, and RPC-permission integration suites passed (7 tests).
+  - [x] Local webhook recovery: retain and replay the same `order_not_found` event ID when its order appears. Reconciliation route tests passed (17 tests), and the combined local discount, webhook-recovery, and RPC-permission integration suites passed (7 tests).
+  - [x] Distinguish an expected missing order from a failed order lookup during reconciliation; a focused route test verifies that database errors are reported.
   - [ ] Verify Stripe test-mode delivery/retries and remaining payment/webhook failure paths.
 - [ ] Confirm tax calculation, shipping coverage/pricing, cancellation, refund, and order-state requirements.
 - [ ] Add alternative payment methods only as complete server-validated and recoverable flows.
