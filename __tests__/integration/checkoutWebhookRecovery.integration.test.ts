@@ -12,8 +12,18 @@ integrationDescribe('Checkout webhook recovery integration', () => {
     let admin: SupabaseClient<Database>;
     const userId = randomUUID();
     const email = `webhook_recovery_${userId}@example.test`;
-    const paymentIntentId = `pi_webhook_recovery_${randomUUID()}`;
-    const eventId = `evt_webhook_recovery_${randomUUID()}`;
+    const bookId = randomUUID();
+    const paymentIntentIds = [
+        `pi_webhook_recovery_${randomUUID()}`,
+        `pi_webhook_recovery_${randomUUID()}`,
+        `pi_webhook_recovery_${randomUUID()}`,
+    ];
+    const eventIds = [
+        `evt_webhook_recovery_${randomUUID()}`,
+        `evt_webhook_recovery_${randomUUID()}`,
+        `evt_webhook_recovery_${randomUUID()}`,
+        `evt_webhook_recovery_${randomUUID()}`,
+    ];
     let authUserCreated = false;
 
     const assertNoError = (error: { message: string } | null) => {
@@ -51,6 +61,23 @@ integrationDescribe('Checkout webhook recovery integration', () => {
             username: `webhook_${randomUUID().replaceAll('-', '').slice(0, 20)}`,
         });
         assertNoError(userError);
+
+        const { error: bookError } = await admin.from('books').insert({
+            id: bookId,
+            title: `Webhook Recovery Test ${bookId}`,
+            author: 'Test Author',
+            genre: 'Test',
+            publisher: 'Test Publisher',
+            publication_date: '2020-01-01',
+            price: '10.00',
+            description: 'Webhook recovery integration fixture',
+            format: 'Paperback',
+            page_count: 100,
+            image_url: '',
+            stock_quantity: 10,
+            is_active: true,
+        });
+        assertNoError(bookError);
     });
 
     afterAll(async () => {
@@ -59,14 +86,17 @@ integrationDescribe('Checkout webhook recovery integration', () => {
         const { error: ordersError } = await admin
             .from('orders')
             .delete()
-            .eq('stripe_payment_intent_id', paymentIntentId);
+            .in('stripe_payment_intent_id', paymentIntentIds);
         assertNoError(ordersError);
 
         const { error: eventsError } = await admin
             .from('webhook_events')
             .delete()
-            .eq('event_id', eventId);
+            .in('event_id', eventIds);
         assertNoError(eventsError);
+
+        const { error: bookError } = await admin.from('books').delete().eq('id', bookId);
+        assertNoError(bookError);
 
         if (authUserCreated) {
             const { error: profileError } = await admin.from('users').delete().eq('id', userId);
@@ -77,6 +107,8 @@ integrationDescribe('Checkout webhook recovery integration', () => {
     });
 
     it('retries an order_not_found event with the same event ID after its order appears', async () => {
+        const paymentIntentId = paymentIntentIds[0];
+        const eventId = eventIds[0];
         const firstAttempt = await admin.rpc('handle_stripe_webhook_transaction', {
             p_event_id: eventId,
             p_event_type: 'payment_intent.succeeded',
@@ -124,5 +156,148 @@ integrationDescribe('Checkout webhook recovery integration', () => {
             .single();
         assertNoError(replayedEventError);
         expect(replayedEvent?.status).toBe('completed');
+    });
+
+    it('releases reserved inventory once when a payment failure is retried', async () => {
+        const paymentIntentId = paymentIntentIds[1];
+        const eventId = eventIds[1];
+        const { data: createdOrder, error: createOrderError } = await admin.rpc(
+            'process_order_transaction',
+            {
+                p_payload: {
+                    user_id: userId,
+                    subtotal: 20,
+                    discount_amount: 0,
+                    shipping_cost: 0,
+                    tax_amount: 0,
+                    total_amount: 20,
+                    shipping_method_id: 'test',
+                    shipping_method_name: 'Test',
+                    payment_method: 'card',
+                    payment_intent_id: paymentIntentId,
+                    shipping_address: null,
+                    items: [{ book_id: bookId, quantity: 2, price: 10 }],
+                },
+            },
+        );
+        assertNoError(createOrderError);
+        if (
+            !createdOrder ||
+            typeof createdOrder !== 'object' ||
+            Array.isArray(createdOrder) ||
+            typeof createdOrder.order_id !== 'string'
+        )
+            throw new Error('Checkout RPC did not return an order ID.');
+
+        const { data: reservedBook, error: reservedBookError } = await admin
+            .from('books')
+            .select('stock_quantity, sales_count')
+            .eq('id', bookId)
+            .single();
+        assertNoError(reservedBookError);
+        expect(reservedBook).toMatchObject({ stock_quantity: 8, sales_count: 2 });
+
+        const failPayment = () =>
+            admin.rpc('handle_stripe_webhook_transaction', {
+                p_event_id: eventId,
+                p_event_type: 'payment_intent.payment_failed',
+                p_payment_intent_id: paymentIntentId,
+            });
+        const firstFailure = await failPayment();
+        assertNoError(firstFailure.error);
+        expect(firstFailure.data).toEqual({ success: true });
+
+        const duplicateFailure = await failPayment();
+        assertNoError(duplicateFailure.error);
+        expect(duplicateFailure.data).toEqual({ success: true, idempotent_skip: true });
+
+        const { data: order, error: orderError } = await admin
+            .from('orders')
+            .select('status, inventory_restored')
+            .eq('stripe_payment_intent_id', paymentIntentId)
+            .single();
+        assertNoError(orderError);
+        expect(order).toMatchObject({ status: 'failed', inventory_restored: true });
+
+        const { data: restoredBook, error: restoredBookError } = await admin
+            .from('books')
+            .select('stock_quantity, sales_count')
+            .eq('id', bookId)
+            .single();
+        assertNoError(restoredBookError);
+        expect(restoredBook).toMatchObject({ stock_quantity: 10, sales_count: 0 });
+
+        const { data: event, error: eventError } = await admin
+            .from('webhook_events')
+            .select('status')
+            .eq('event_id', eventId)
+            .single();
+        assertNoError(eventError);
+        expect(event?.status).toBe('completed');
+    });
+
+    it('does not let a later cancellation webhook reverse a paid order', async () => {
+        const paymentIntentId = paymentIntentIds[2];
+        const successEventId = eventIds[2];
+        const cancellationEventId = eventIds[3];
+        const { data: createdOrder, error: createOrderError } = await admin.rpc(
+            'process_order_transaction',
+            {
+                p_payload: {
+                    user_id: userId,
+                    subtotal: 10,
+                    discount_amount: 0,
+                    shipping_cost: 0,
+                    tax_amount: 0,
+                    total_amount: 10,
+                    shipping_method_id: 'test',
+                    shipping_method_name: 'Test',
+                    payment_method: 'card',
+                    payment_intent_id: paymentIntentId,
+                    shipping_address: null,
+                    items: [{ book_id: bookId, quantity: 1, price: 10 }],
+                },
+            },
+        );
+        assertNoError(createOrderError);
+        if (
+            !createdOrder ||
+            typeof createdOrder !== 'object' ||
+            Array.isArray(createdOrder) ||
+            typeof createdOrder.order_id !== 'string'
+        )
+            throw new Error('Checkout RPC did not return an order ID.');
+
+        const succeeded = await admin.rpc('handle_stripe_webhook_transaction', {
+            p_event_id: successEventId,
+            p_event_type: 'payment_intent.succeeded',
+            p_payment_intent_id: paymentIntentId,
+        });
+        assertNoError(succeeded.error);
+        expect(succeeded.data).toEqual({ success: true });
+
+        const cancelled = await admin.rpc('handle_stripe_webhook_transaction', {
+            p_event_id: cancellationEventId,
+            p_event_type: 'payment_intent.canceled',
+            p_payment_intent_id: paymentIntentId,
+        });
+        assertNoError(cancelled.error);
+        expect(cancelled.data).toEqual({ success: true, ignored: true });
+
+        const { data: order, error: orderError } = await admin
+            .from('orders')
+            .select('status, inventory_restored')
+            .eq('stripe_payment_intent_id', paymentIntentId)
+            .single();
+        assertNoError(orderError);
+        expect(order).toMatchObject({ status: 'paid', inventory_restored: false });
+
+        const { data: book, error: bookError } = await admin
+            .from('books')
+            .select('stock_quantity, sales_count')
+            .eq('id', bookId)
+            .single();
+        assertNoError(bookError);
+        expect(book).toMatchObject({ stock_quantity: 9, sales_count: 1 });
     });
 });
