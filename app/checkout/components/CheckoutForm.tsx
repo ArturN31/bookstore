@@ -30,6 +30,7 @@ export function CheckoutForm(props: CheckoutFormProps): JSX.Element {
                 <ShippingAddressSection
                     customerEmail={props.customerEmail}
                     initialProfile={props.initialProfile}
+                    disabled={submission.hasPendingPayment}
                 />
 
                 <ShippingMethodSection
@@ -37,6 +38,7 @@ export function CheckoutForm(props: CheckoutFormProps): JSX.Element {
                     postcode={formData.postcode}
                     subtotalAfterDiscount={subtotalAfterDiscount}
                     onSelectMethod={shippingMethod.setSelectedMethodId}
+                    disabled={submission.hasPendingPayment}
                 />
 
                 <DiscountSection
@@ -47,6 +49,7 @@ export function CheckoutForm(props: CheckoutFormProps): JSX.Element {
                     onCouponChange={discount.setCouponInput}
                     onApplyDiscount={discount.handleApplyDiscount}
                     onRemoveDiscount={discount.handleRemoveDiscount}
+                    disabled={submission.hasPendingPayment}
                 />
 
                 <PaymentMethodSection />
@@ -59,6 +62,7 @@ export function CheckoutForm(props: CheckoutFormProps): JSX.Element {
                     appliedDiscount={discount.appliedDiscount}
                     isSubmitting={submission.isSubmitting}
                     checkoutError={submission.checkoutError}
+                    hasPendingPayment={submission.hasPendingPayment}
                 />
             </div>
         </form>

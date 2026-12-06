@@ -59,6 +59,7 @@ describe('CheckoutForm', () => {
             submission: {
                 isSubmitting: false,
                 checkoutError: null,
+                hasPendingPayment: false,
                 handleSubmit: mockHandleSubmit,
             },
             totals: {

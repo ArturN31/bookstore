@@ -44,8 +44,6 @@ function verifyCronAuthorization(req: Request): boolean {
 function mapPaymentIntentStatusToEventType(status: string): string | null {
     if (status === 'succeeded') return 'payment_intent.succeeded';
     if (status === 'canceled') return 'payment_intent.canceled';
-    if (status === 'payment_failed' || status === 'requires_payment_method')
-        return 'payment_intent.payment_failed';
     return null;
 }
 
@@ -73,9 +71,14 @@ async function processStaleOrders(
         if (!order.stripe_payment_intent_id) continue;
 
         try {
-            const paymentIntent = await stripe.paymentIntents.retrieve(
+            let paymentIntent = await stripe.paymentIntents.retrieve(
                 order.stripe_payment_intent_id,
             );
+
+            if (paymentIntent.status === 'requires_payment_method')
+                paymentIntent = await stripe.paymentIntents.cancel(
+                    order.stripe_payment_intent_id,
+                );
 
             const mappedEventType = mapPaymentIntentStatusToEventType(paymentIntent.status);
 

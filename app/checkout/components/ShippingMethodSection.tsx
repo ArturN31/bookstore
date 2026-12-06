@@ -15,6 +15,7 @@ export interface ShippingMethodSectionProps {
     readonly postcode: string;
     readonly subtotalAfterDiscount: number;
     readonly onSelectMethod: (methodId: string) => void;
+    readonly disabled?: boolean;
 }
 
 export function ShippingMethodSection({
@@ -22,6 +23,7 @@ export function ShippingMethodSection({
     postcode,
     subtotalAfterDiscount,
     onSelectMethod,
+    disabled = false,
 }: ShippingMethodSectionProps): JSX.Element {
     return (
         <div className="rounded-2xl border border-gray-200/80 bg-white p-6 shadow-sm">
@@ -66,6 +68,7 @@ export function ShippingMethodSection({
                                     }
                                     label=""
                                     className="m-0"
+                                        disabled={disabled}
                                 />
                                 <div className="flex items-center gap-3">
                                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-700">

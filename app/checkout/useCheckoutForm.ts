@@ -53,6 +53,10 @@ export function useCheckoutForm({
 
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
     const [checkoutError, setCheckoutError] = useState<string | null>(null);
+    const [pendingPayment, setPendingPayment] = useState<{
+        readonly orderId: string;
+        readonly clientSecret: string;
+    } | null>(null);
 
     const totals = calculateTotals(
         initialItems,
@@ -99,34 +103,40 @@ export function useCheckoutForm({
         setIsSubmitting(true);
         setCheckoutError(null);
 
-        const idempotencyKey = generateIdempotencyKey();
-        const shippingDetails = {
-            firstName,
-            lastName,
-            email: customerEmail,
-            phoneNumber: phone,
-            streetAddress,
-            city,
-            postcode,
-            country,
-            paymentMethod: 'card',
-        };
-
         try {
-            const result = await processCheckoutAction({
-                shippingDetails,
-                discountId: appliedDiscount ? appliedDiscount.id : null,
-                shippingMethodId: selectedShippingMethodId,
-                idempotencyKey,
-            });
+            let payment = pendingPayment;
+            if (!payment) {
+                const result = await processCheckoutAction({
+                    shippingDetails: {
+                        firstName,
+                        lastName,
+                        email: customerEmail,
+                        phoneNumber: phone,
+                        streetAddress,
+                        city,
+                        postcode,
+                        country,
+                        paymentMethod: 'card',
+                    },
+                    discountId: appliedDiscount ? appliedDiscount.id : null,
+                    shippingMethodId: selectedShippingMethodId,
+                    idempotencyKey: generateIdempotencyKey(),
+                });
 
-            if (!result.success || !result.data?.orderId || !result.data?.clientSecret) {
-                setCheckoutError(result.error ?? 'Order placement failed. Please try again.');
-                setIsSubmitting(false);
-                return;
+                if (!result.success || !result.data?.orderId || !result.data?.clientSecret) {
+                    setCheckoutError(result.error ?? 'Order placement failed. Please try again.');
+                    setIsSubmitting(false);
+                    return;
+                }
+
+                payment = {
+                    orderId: result.data.orderId,
+                    clientSecret: result.data.clientSecret,
+                };
+                setPendingPayment(payment);
             }
 
-            const confirmResult = await stripe.confirmCardPayment(result.data.clientSecret, {
+            const confirmResult = await stripe.confirmCardPayment(payment.clientSecret, {
                 payment_method: {
                     card: cardElement,
                     billing_details: {
@@ -144,12 +154,15 @@ export function useCheckoutForm({
             });
 
             if (confirmResult.error) {
+                if (confirmResult.error.payment_intent?.status === 'canceled')
+                    setPendingPayment(null);
                 setCheckoutError(confirmResult.error.message ?? 'Payment confirmation failed.');
                 setIsSubmitting(false);
                 return;
             }
 
-            router.push(`/checkout/success?orderId=${result.data.orderId}`);
+            setPendingPayment(null);
+            router.push(`/checkout/success?orderId=${payment.orderId}`);
         } catch {
             setCheckoutError('An unexpected error occurred during checkout.');
             setIsSubmitting(false);
@@ -171,7 +184,12 @@ export function useCheckoutForm({
             handleApplyDiscount,
             handleRemoveDiscount,
         },
-        submission: { isSubmitting, checkoutError, handleSubmit },
+        submission: {
+            isSubmitting,
+            checkoutError,
+            hasPendingPayment: Boolean(pendingPayment),
+            handleSubmit,
+        },
         totals,
         stripeCustomerId,
     };

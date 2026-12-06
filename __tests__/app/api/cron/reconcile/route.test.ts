@@ -42,6 +42,7 @@ jest.mock('@/data/checkout/CheckoutStripeServer', () => ({
     stripe: {
         paymentIntents: {
             retrieve: jest.fn(),
+            cancel: jest.fn(),
         },
         events: {
             retrieve: jest.fn(),
@@ -540,6 +541,13 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
                 ReturnType<typeof stripe.paymentIntents.retrieve>
             >;
         });
+        jest.mocked(stripe.paymentIntents.cancel).mockImplementation(async (id: string) => {
+            if (id === 'pi_req_pm')
+                return { id, status: 'canceled' } as unknown as Awaited<
+                    ReturnType<typeof stripe.paymentIntents.cancel>
+                >;
+            throw new Error(`Unexpected cancellation for ${id}`);
+        });
 
         mockSupabase.rpc.mockResolvedValue({
             data: null,
@@ -553,6 +561,14 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         expect(res.status).toBe(200);
         expect(json.success).toBe(true);
         expect(json.summary.errors.length).toBeGreaterThan(0);
+        expect(stripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_req_pm');
+        expect(mockSupabase.rpc).toHaveBeenCalledWith(
+            'handle_stripe_webhook_transaction',
+            expect.objectContaining({
+                p_event_type: 'payment_intent.canceled',
+                p_payment_intent_id: 'pi_req_pm',
+            }),
+        );
     });
 
     it('should process unmatched events handling missing object, un-found orders, and RPC errors', async () => {

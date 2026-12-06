@@ -14,6 +14,7 @@ export interface OrderSummarySidebarProps {
     readonly appliedDiscount: AppliedDiscountState | null;
     readonly isSubmitting: boolean;
     readonly checkoutError: string | null;
+    readonly hasPendingPayment?: boolean;
 }
 
 export function OrderSummarySidebar({
@@ -22,6 +23,7 @@ export function OrderSummarySidebar({
     appliedDiscount,
     isSubmitting,
     checkoutError,
+    hasPendingPayment = false,
 }: OrderSummarySidebarProps): JSX.Element {
     const amountNeededForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - totals.subtotal);
     const freeShippingProgress = Math.min(100, (totals.subtotal / FREE_SHIPPING_THRESHOLD) * 100);
@@ -116,6 +118,16 @@ export function OrderSummarySidebar({
                 </Alert>
             )}
 
+            {hasPendingPayment && (
+                <Alert
+                    severity="info"
+                    className="mb-4 rounded-xl text-xs"
+                >
+                    This order is reserved while you retry payment. Address, shipping, and discount
+                    changes are locked. Unfinished payments are canceled after 30 minutes.
+                </Alert>
+            )}
+
             <Button
                 type="submit"
                 variant="contained"
@@ -127,7 +139,7 @@ export function OrderSummarySidebar({
             >
                 {isSubmitting
                     ? 'Processing Secure Payment...'
-                    : `Pay ${formatCurrency(totals.grandTotal)}`}
+                    : `${hasPendingPayment ? 'Retry payment' : 'Pay'} ${formatCurrency(totals.grandTotal)}`}
             </Button>
 
             <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-center text-xs text-amber-800">
