@@ -147,6 +147,73 @@ describe('Stripe Webhook API Route (RPC Architecture)', () => {
             });
         });
 
+        it('should process payment_intent.payment_failed as retryable and return 200', async () => {
+            const mockEvent: Stripe.Event = {
+                id: 'evt_payment_failed_123',
+                object: 'event',
+                api_version: '2026-08-26.dahlia',
+                created: 1792081325,
+                data: {
+                    object: {
+                        id: 'pi_retry_123',
+                        object: 'payment_intent',
+                    } as Stripe.PaymentIntent,
+                },
+                livemode: false,
+                pending_webhooks: 1,
+                request: { id: 'req_123', idempotency_key: 'key_123' },
+                type: 'payment_intent.payment_failed',
+            };
+
+            jest.mocked(stripe.webhooks.constructEvent).mockReturnValue(mockEvent);
+            mockSupabase.rpc.mockResolvedValue({
+                data: { success: true, retryable: true },
+                error: null,
+            });
+
+            const res = await POST(createRequest('sig_valid'));
+
+            expect(res.status).toBe(200);
+            expect(await res.json()).toEqual({ received: true });
+            expect(mockSupabase.rpc).toHaveBeenCalledWith('handle_stripe_webhook_transaction', {
+                p_event_id: 'evt_payment_failed_123',
+                p_event_type: 'payment_intent.payment_failed',
+                p_payment_intent_id: 'pi_retry_123',
+            });
+        });
+
+        it('should process payment_intent.canceled and return 200', async () => {
+            const mockEvent: Stripe.Event = {
+                id: 'evt_payment_canceled_123',
+                object: 'event',
+                api_version: '2026-08-26.dahlia',
+                created: 1792081325,
+                data: {
+                    object: {
+                        id: 'pi_canceled_123',
+                        object: 'payment_intent',
+                    } as Stripe.PaymentIntent,
+                },
+                livemode: false,
+                pending_webhooks: 1,
+                request: { id: 'req_123', idempotency_key: 'key_123' },
+                type: 'payment_intent.canceled',
+            };
+
+            jest.mocked(stripe.webhooks.constructEvent).mockReturnValue(mockEvent);
+            mockSupabase.rpc.mockResolvedValue({ data: { success: true }, error: null });
+
+            const res = await POST(createRequest('sig_valid'));
+
+            expect(res.status).toBe(200);
+            expect(await res.json()).toEqual({ received: true });
+            expect(mockSupabase.rpc).toHaveBeenCalledWith('handle_stripe_webhook_transaction', {
+                p_event_id: 'evt_payment_canceled_123',
+                p_event_type: 'payment_intent.canceled',
+                p_payment_intent_id: 'pi_canceled_123',
+            });
+        });
+
         it('should successfully handle idempotent duplicate delivery skips', async () => {
             const mockEvent: Stripe.Event = {
                 id: 'evt_duplicate_123',

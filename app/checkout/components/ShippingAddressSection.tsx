@@ -7,11 +7,13 @@ import LocalShippingOutlinedIcon from '@mui/icons-material/LocalShippingOutlined
 export interface ShippingAddressSectionProps {
     readonly customerEmail: string;
     readonly initialProfile: Record<string, unknown> | null;
+    readonly disabled?: boolean;
 }
 
 export function ShippingAddressSection({
     customerEmail,
     initialProfile,
+    disabled = false,
 }: ShippingAddressSectionProps): JSX.Element {
     const firstName = (initialProfile?.first_name as string) ?? '';
     const lastName = (initialProfile?.last_name as string) ?? '';
@@ -50,12 +52,21 @@ export function ShippingAddressSection({
                     </div>
                 </div>
 
-                <Link
-                    href="/user/profile/change_address?redirectTo=/checkout"
-                    className="shrink-0 self-start rounded-xl bg-gray-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-gray-800 sm:self-center"
-                >
-                    {hasCompleteAddress ? 'Change' : 'Add Address'}
-                </Link>
+                {disabled ? (
+                    <span
+                        aria-disabled="true"
+                        className="shrink-0 self-start rounded-xl bg-gray-300 px-4 py-2 text-xs font-semibold text-gray-600 sm:self-center"
+                    >
+                        {hasCompleteAddress ? 'Change' : 'Add Address'}
+                    </span>
+                ) : (
+                    <Link
+                        href="/user/profile/change_address?redirectTo=/checkout"
+                        className="shrink-0 self-start rounded-xl bg-gray-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-gray-800 sm:self-center"
+                    >
+                        {hasCompleteAddress ? 'Change' : 'Add Address'}
+                    </Link>
+                )}
             </div>
         </div>
     );

@@ -14,6 +14,7 @@ export interface DiscountSectionProps {
     readonly onCouponChange: (val: string) => void;
     readonly onApplyDiscount: () => void;
     readonly onRemoveDiscount: () => void;
+    readonly disabled?: boolean;
 }
 
 export function DiscountSection({
@@ -24,6 +25,7 @@ export function DiscountSection({
     onCouponChange,
     onApplyDiscount,
     onRemoveDiscount,
+    disabled = false,
 }: DiscountSectionProps): JSX.Element {
     return (
         <div className="rounded-2xl border border-gray-200/80 bg-white p-6 shadow-sm">
@@ -47,6 +49,7 @@ export function DiscountSection({
                         size="small"
                         onClick={onRemoveDiscount}
                         aria-label="Remove discount"
+                        disabled={disabled}
                     >
                         <CloseIcon fontSize="small" />
                     </IconButton>
@@ -60,13 +63,14 @@ export function DiscountSection({
                         fullWidth
                         value={couponInput}
                         onChange={(e) => onCouponChange(e.target.value)}
+                        disabled={disabled}
                         error={Boolean(discountError)}
                         helperText={discountError}
                     />
                     <Button
                         variant="outlined"
                         onClick={onApplyDiscount}
-                        disabled={isApplyingDiscount || !couponInput.trim()}
+                        disabled={disabled || isApplyingDiscount || !couponInput.trim()}
                         className="shrink-0 rounded-xl border-gray-300 px-6 font-semibold text-gray-800 normal-case hover:bg-gray-50"
                     >
                         {isApplyingDiscount ? 'Applying...' : 'Apply'}

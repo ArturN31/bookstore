@@ -368,6 +368,102 @@ describe('useCheckoutForm', () => {
         expect(mockPush).not.toHaveBeenCalled();
     });
 
+    it('retries a failed card attempt with the existing order and PaymentIntent', async () => {
+        mockProcessCheckout.mockResolvedValueOnce({
+            success: true,
+            data: {
+                orderId: 'order-retry',
+                success: true,
+                clientSecret: 'pi_secret_retry',
+                paymentIntentId: 'pi_retry',
+                error: null,
+            },
+        });
+        mockConfirmCardPayment
+            .mockResolvedValueOnce({ error: { message: 'Your card was declined.' } })
+            .mockResolvedValueOnce({ paymentIntent: { status: 'succeeded' } });
+
+        const { result } = renderHook(() => useCheckoutForm(defaultProps));
+        const mockEvent = { preventDefault: jest.fn() } as unknown as FormEvent;
+
+        await act(async () => {
+            await result.current.submission.handleSubmit(mockEvent);
+        });
+
+        expect(result.current.submission.hasPendingPayment).toBe(true);
+
+        await act(async () => {
+            await result.current.submission.handleSubmit(mockEvent);
+        });
+
+        expect(mockProcessCheckout).toHaveBeenCalledTimes(1);
+        expect(mockConfirmCardPayment).toHaveBeenCalledTimes(2);
+        expect(mockConfirmCardPayment).toHaveBeenNthCalledWith(
+            1,
+            'pi_secret_retry',
+            expect.any(Object),
+        );
+        expect(mockConfirmCardPayment).toHaveBeenNthCalledWith(
+            2,
+            'pi_secret_retry',
+            expect.any(Object),
+        );
+        expect(result.current.submission.hasPendingPayment).toBe(false);
+        expect(mockPush).toHaveBeenCalledWith('/checkout/success?orderId=order-retry');
+    });
+
+    it('starts a new checkout after Stripe reports the previous PaymentIntent was canceled', async () => {
+        mockProcessCheckout
+            .mockResolvedValueOnce({
+                success: true,
+                data: {
+                    orderId: 'order-canceled',
+                    success: true,
+                    clientSecret: 'pi_secret_canceled',
+                    paymentIntentId: 'pi_canceled',
+                    error: null,
+                },
+            })
+            .mockResolvedValueOnce({
+                success: true,
+                data: {
+                    orderId: 'order-new',
+                    success: true,
+                    clientSecret: 'pi_secret_new',
+                    paymentIntentId: 'pi_new',
+                    error: null,
+                },
+            });
+        mockConfirmCardPayment
+            .mockResolvedValueOnce({
+                error: {
+                    message: 'This payment session has expired.',
+                    payment_intent: { status: 'canceled' },
+                },
+            })
+            .mockResolvedValueOnce({ paymentIntent: { status: 'succeeded' } });
+
+        const { result } = renderHook(() => useCheckoutForm(defaultProps));
+        const mockEvent = { preventDefault: jest.fn() } as unknown as FormEvent;
+
+        await act(async () => {
+            await result.current.submission.handleSubmit(mockEvent);
+        });
+        expect(result.current.submission.hasPendingPayment).toBe(false);
+
+        await act(async () => {
+            await result.current.submission.handleSubmit(mockEvent);
+        });
+
+        expect(mockProcessCheckout).toHaveBeenCalledTimes(2);
+        expect(mockConfirmCardPayment).toHaveBeenNthCalledWith(
+            2,
+            'pi_secret_new',
+            expect.any(Object),
+        );
+        expect(mockPush).toHaveBeenCalledWith('/checkout/success?orderId=order-new');
+    });
+
     it('sets fallback error when stripe confirmCardPayment returns an error without message', async () => {
         mockProcessCheckout.mockResolvedValueOnce({
             success: true,
