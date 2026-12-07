@@ -299,7 +299,7 @@ Zod validation and shared Supabase error utilities are used across important bou
 
 Tests in [__tests__/](__tests__/) cover app/components, domain actions/services/repositories/schemas, hooks, providers/reducers, and utilities. Framework and external-service mocks are in [__mocks__/](__mocks__/). The standard Jest suite excludes opt-in database integration tests.
 
-The local Supabase integration suites cover privacy behavior, commerce RPC role permissions, checkout discount redemption and webhook recovery, and repeat-run book, discount, review, and wishlist generation in dev-tools, plus additive order and cart generation. They require a running local Supabase stack and loopback endpoint; commands are `npm run test:db:privacy`, `npm run test:db:rpc-security`, `npm run test:db:discount-redemption`, `npm run test:db:checkout-webhook-recovery`, `npm run test:db:dev-tools-books`, `npm run test:db:dev-tools-discounts`, `npm run test:db:dev-tools-reviews`, `npm run test:db:dev-tools-wishlists`, `npm run test:db:dev-tools-orders`, and `npm run test:db:dev-tools-carts`. On October 26, 2026, the first three suites passed locally (4 privacy tests, 2 RPC-permission tests, and 4 discount-redemption tests). The dev-tools book, discount, review, wishlist, order, and cart integration tests are validated against local Supabase. On December 4, 2026, all 12 checked-in migrations were applied to the local stack, and the checkout discount-redemption, webhook-recovery, and commerce-RPC suites passed (9 tests total). This verifies the local Supabase environment only; deployed database migration state and policies were not inspected. There is no configured browser E2E suite, and mocks do not establish live Stripe delivery or deployed database correctness.
+The local Supabase integration suites cover privacy behavior, commerce RPC role permissions, checkout discount redemption and webhook recovery, and repeat-run book, discount, review, and wishlist generation in dev-tools, plus additive order and cart generation. They require a running local Supabase stack and loopback endpoint; commands are `npm run test:db:privacy`, `npm run test:db:rpc-security`, `npm run test:db:discount-redemption`, `npm run test:db:checkout-webhook-recovery`, `npm run test:db:dev-tools-books`, `npm run test:db:dev-tools-discounts`, `npm run test:db:dev-tools-reviews`, `npm run test:db:dev-tools-wishlists`, `npm run test:db:dev-tools-orders`, and `npm run test:db:dev-tools-carts`. On October 26, 2026, the first three suites passed locally (4 privacy tests, 2 RPC-permission tests, and 4 discount-redemption tests). The dev-tools book, discount, review, wishlist, order, and cart integration tests are validated against local Supabase. On December 5, 2026, all 13 checked-in migrations were applied to the local stack, and the checkout discount-redemption, webhook-recovery, and commerce-RPC suites passed (10 tests total). This verifies the local Supabase environment only; deployed database migration state and policies were not inspected. There is no configured browser E2E suite, and mocks do not establish live Stripe delivery or deployed database correctness.
 
 ### Current Coverage
 
@@ -539,30 +539,70 @@ Public profile, review, and wishlist routes follow the [Privacy Model and Data E
 
 The roadmap lists remaining work based on the audited local checkout; implemented features are documented above.
 
-### 1. Checkout and Commerce Completion
+### PR 1: Checkout and Webhook Recovery
 
-- [ ] Run the discount redemption integration suite and verify migration application in disposable and production-like Supabase environments.
-  - [x] Local verification (2026-12-04): all 4 discount-redemption integration tests passed and the local migration history showed all 12 checked-in migrations applied, including `20261022130000_enforce_checkout_discount_redemptions.sql`. The maintainer confirms the local schema is current with live; live migration history was not queried directly.
+- [ ] Run the discount-redemption integration suite and verify migration application in disposable and production-like Supabase environments.
+  - [x] Local verification (2026-12-05): all 4 discount-redemption integration tests passed and the local migration history showed all 13 checked-in migrations applied, including `20261022130000_enforce_checkout_discount_redemptions.sql`. The maintainer confirms the local schema is current with live; live migration history was not queried directly.
   - [ ] Independently verify migration history in any separate disposable and production-like Supabase environments.
 - [ ] Test payment/webhook failure and retry flows against disposable Supabase and Stripe test environments.
-  - [x] Local webhook recovery: retain and replay the same `order_not_found` event ID when its order appears. Failure-webhook retries restore reserved stock and bestseller counts once; a later cancellation does not reverse a paid order. Reconciliation route tests passed (17 tests), and the combined local discount, webhook-recovery, and RPC-permission integration suites passed (9 tests).
+  - [x] Local webhook recovery: retain and replay the same `order_not_found` event ID when its order appears. Failed card attempts remain retryable on the same PaymentIntent without releasing inventory; cancellation releases reserved stock and bestseller counts once, and a later cancellation does not reverse a paid order. Reconciliation cancels stale retryable intents after 30 minutes. Checkout, webhook, and reconciliation tests passed locally.
   - [x] Distinguish an expected missing order from a failed order lookup during reconciliation; a focused route test verifies that database errors are reported.
-  - [ ] Verify Stripe test-mode delivery/retries and remaining payment/webhook failure paths.
+  - [ ] Verify Stripe test-mode delivery/retries and remaining payment/webhook failure paths as a separate follow-up from the retry/recovery implementation.
+
+### PR 2: Commerce Requirements and Payment Methods
+
 - [ ] Confirm tax calculation, shipping coverage/pricing, cancellation, refund, and order-state requirements.
+- [ ] Verify cancellation/refund and inventory behavior under real database/payment integration tests.
 - [ ] Add alternative payment methods only as complete server-validated and recoverable flows.
 
-### 2. Public Profiles and Community Features
+### PR 3: Deployment Readiness
 
-- [ ] Keep the exposure contract documented and test it at SQL/RLS and route boundaries as features evolve.
-- [ ] Consider social/community features only after privacy rules, data exposure, moderation, and user controls are explicitly designed and documented.
+- [ ] Verify the deployment has applied and tested the committed migrations and RLS policies.
+- [ ] Verify trusted-proxy/client-IP configuration and prevent direct-origin access.
+- [ ] Check cron authorization, scheduler delivery, and reconciliation alerts in deployment.
+- [ ] Add environment validation and a safe `.env.example` template.
 
-### 3. Store Operations
+### PR 4: Application Security and Reliability
+
+- [ ] Harden CSP with a compatible nonce/hash strategy where feasible.
+- [ ] Add dependency/security checks and secret scanning to release workflows.
+- [ ] Replace unvalidated RPC/external payload assumptions with runtime validation.
+- [ ] Make retry logic explicit for transient failures and idempotent operations.
+- [ ] Add observable, durable audit delivery and structured operational telemetry.
+
+### PR 5: Production Administration
 
 - [ ] Build a protected production administration surface separate from `/dev-tools`.
 - [ ] Add server-enforced roles/claims and caller authorization for every privileged operation.
 - [ ] Add inventory, order, and discount administration with auditable changes.
 - [ ] Add review moderation and audit-log browsing.
 - [ ] Add sales analytics and controlled bulk catalog/customer operations.
+
+### PR 6: Privacy and Community
+
+- [ ] Keep the exposure contract documented and test it at SQL/RLS and route boundaries as features evolve.
+- [ ] Consider social/community features only after privacy rules, data exposure, moderation, and user controls are explicitly designed and documented.
+
+### PR 7: Accessibility and Mobile Experience
+
+- [ ] Run a complete WCAG 2.2 AA assessment (including manual keyboard and assistive-technology checks).
+- [ ] Review accessible names, roles, state announcements, and focus management across main flows.
+- [ ] Test dialogs, drawers, checkout, forms, search, and filters using keyboard-only interaction.
+- [ ] Add automated axe checks for key customer journeys.
+- [ ] Verify contrast, visible focus, reduced motion, zoom, and responsive reflow.
+- [ ] Mobile improvements:
+  - [ ] Improve apps header/nav layout size, spacing, hide/show behavior, and touch targets.
+  - [ ] Improve Bestsellers output and spacing on small screens. Currently the book output is partially visible and partially clipped on small screens.
+  - [ ] Privacy banner keeps appearing even when the user has accepted it. Fix the cookie persistence and/or banner dismissal behavior.
+  - [ ] Improve cart output on mobile. Keep it full screen as scrolling it shifts its view.
+  - [ ] Verify all components on mobile and small screens, including checkout, forms, and dev-tools. Ensure they are usable and accessible.
+
+### PR 8: Performance and Load
+
+- [ ] Regenerate comparable mobile/desktop reports and improve the mobile performance baseline.
+- [ ] Measure query, Realtime, and application behavior under representative load.
+
+### Completed DevTools Work
 - [x] Require an explicit `DEV_TOOLS_ALLOWED_SUPABASE_URL` match before destructive seed/reset operations.
 
 - [x] Make all development seeding and generated-data commands collision-aware, capacity-bounded, and safe to retry:
@@ -647,39 +687,10 @@ The roadmap lists remaining work based on the audited local checkout; implemente
   - [x] Fix mobile findings and verify the updated layouts at the same target viewports.
     - [x] Reduced the 320px heading size and verified browser document widths at 320, 375, 768, and 1280px: 305, 360, 753, and 1265px respectively, with no horizontal overflow.
 
-### 4. Experience and Accessibility
-
-- [ ] Run a complete WCAG 2.2 AA assessment (including manual keyboard and assistive-technology checks).
-- [ ] Review accessible names, roles, state announcements, and focus management across main flows.
-- [ ] Test dialogs, drawers, checkout, forms, search, and filters using keyboard-only interaction.
-- [ ] Add automated axe checks for key customer journeys.
-- [ ] Regenerate comparable mobile/desktop reports and improve the mobile performance baseline.
-- [ ] Verify contrast, visible focus, reduced motion, zoom, and responsive reflow.
-- [ ] Mobile improvements:
-  - [ ] Improve apps header/nav layout size, spacing, hide/show behavior, and touch targets.
-  - [ ] Improve Bestsellers output and spacing on small screens. Currently the book output is partially visible and partially clipped on small screens.
-  - [ ] Privacy banner keeps appearing even when the user has accepted it. Fix the cookie persistence and/or banner dismissal behavior.
-  - [ ] Improve cart output on mobile. Keep it full screen as scrolling it shifts its view.
-  - [ ] Verify all components on mobile and small screens, including checkout, forms, and dev-tools. Ensure they are usable and accessible.
-
-### 5. Security and Reliability
+### Completed Security Work
 
 - [x] Restrict `/dev-tools` and every exported server action to development mode; other environments return not found or reject the action.
-- [ ] Verify the deployment has applied and tested the committed migrations and RLS policies.
-- [ ] Verify trusted-proxy/client-IP configuration and prevent direct-origin access.
-- [ ] Check cron authorization, scheduler delivery, and reconciliation alerts in deployment.
-- [ ] Harden CSP with a compatible nonce/hash strategy where feasible.
 - [X] Extend CI with lint, TypeScript/build, migrations, database integration, and E2E gates.
-- [ ] Add dependency/security checks and secret scanning to release workflows.
-- [ ] Add environment validation and a safe `.env.example` template.
-- [ ] Replace unvalidated RPC/external payload assumptions with runtime validation.
-- [ ] Make retry logic explicit for transient failures and idempotent operations.
-- [ ] Add observable, durable audit delivery and structured operational telemetry.
-- [ ] Measure query, Realtime, and application behavior under representative load.
-
-## 6. Profile
-
-- [ ] Verify cancellation/refund and inventory behavior under real database/payment integration tests.
 
 This repository is a personal engineering project demonstrating a full-stack bookstore. It does not provide a support contact, service-level commitment, or production operations team. Do not treat the demo as an operated retail service without the deployment, security, legal, and payment work listed above.
 
