@@ -330,7 +330,7 @@ describe('CheckoutUtils', () => {
                     amount: 4599,
                     currency: 'gbp',
                     customer: undefined,
-                    automatic_payment_methods: { enabled: true },
+                    automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
                     metadata: {},
                 },
                 { idempotencyKey: 'test-idempotency-key' },

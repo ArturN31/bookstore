@@ -42,7 +42,7 @@ export async function createPaymentIntentAction(
                 amount: totalAmountInCents,
                 currency: currency.toLowerCase(),
                 customer: customerId ?? undefined,
-                automatic_payment_methods: { enabled: true },
+                automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
                 metadata: metadata ?? {},
             },
             { idempotencyKey },

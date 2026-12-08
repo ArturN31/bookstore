@@ -11,6 +11,7 @@ This repository is an application project, not a claim that a fully operated ret
 ## Project Status
 
 **Status:** Feature-rich bookstore prototype; local tests, lint, and production build pass. Production commerce readiness remains conditional on the security, payment, database, and deployment work below.
+**Checkout recovery:** PR #145 is complete. Production migration history is aligned with all 13 checked-in migrations, and the same-PaymentIntent Stripe test-mode failure→retry→success flow was verified. One paid test order remains in production; see [Checkout Boundary](#checkout-boundary) before repeating the test.
 **Audit snapshot:** November 20, 2026, local `master` at `bf2e178` with current uncommitted development-tools changes.
 **Automated verification:** 254 Jest suites, 1,957 tests, and one snapshot passed; configured coverage is 100% across statements, branches, functions, and lines; ESLint and the production build passed.
 
@@ -102,7 +103,7 @@ Key implementation areas:
 - [providers/](providers/) — user/cart reducers and catalog/filter state.
 - [hooks/](hooks/) — search and interaction hooks.
 - [utils/](utils/) — Supabase clients, error/network helpers, rate limiting, audit logging, and seed utilities.
-- [supabase/migrations/](supabase/migrations/) — five checked-in SQL migrations, including schema/RPC definitions, privacy/RPC permission updates, and atomic checkout discount redemption.
+- [supabase/migrations/](supabase/migrations/) — 13 checked-in SQL migrations, including schema/RPC definitions, privacy/RPC permission updates, atomic discount redemption, and checkout/webhook recovery.
 - [database.types.ts](database.types.ts) — generated TypeScript declarations; this file complements but does not replace executable SQL migrations.
 
 ### Backend and Database Configuration Caveat
@@ -160,7 +161,11 @@ The repository contains migrations for the captured schema and subsequent privac
 
 Checkout at `/checkout` accepts shipping/address information, a discount selection, a shipping method, and card payment details. The server validates the payload, resolves the signed-in user, reads that user's cart, reloads product prices/availability, and creates the order through a database RPC. Stripe PaymentIntents are handled server-side; the webhook at `/api/webhooks/stripe` verifies signatures and invokes a database transaction for order/payment state. The cart is cleared in the successful-payment database flow rather than immediately when the order is first created.
 
-`/checkout/success`, `/user/orders`, and `/user/order/[orderId]` provide confirmation and order history/detail views. A cron reconciliation route handles stale pending orders and unmatched webhook events. These mechanisms are implemented in source but require database/Stripe integration and failure-path verification before production reliance.
+The current checkout supports cards only, so PaymentIntents disable redirect-based payment methods with `automatic_payment_methods.allow_redirects: 'never'`. If redirect-based methods are added later, the confirmation flow must provide a `return_url` and handle redirects.
+
+`/checkout/success`, `/user/orders`, and `/user/order/[orderId]` provide confirmation and order history/detail views. A cron reconciliation route handles stale pending orders and unmatched webhook events. Recovery coverage and the completed test-mode verification are recorded below; live-mode payments and broader production readiness remain unverified.
+
+**PR #145 checkout recovery completion (2026-12-07).** Local Supabase recovery integration tests passed; the 11 webhook-route Jest tests and 19 checkout-form hook tests passed. After merge, the seven pending production migrations were applied; a remote migration listing then confirmed all 13 checked-in versions matched. A production checkout in the UI's Stripe test mode failed with the insufficient-funds test card, remained retryable, and then succeeded when retried on the same PaymentIntent. The Stripe payment details showed both attempts, and the order page showed payment `PAID` with fulfillment `PENDING`. The Transactions list correctly showed only the PaymentIntent's final successful state. The production test order remains in the database with quantity one, and inventory reflects it; do not repeat this test or manually delete that order.
 
 Discount dates, active status, minimum spend, and global/per-user usage limits are revalidated atomically when the order transaction attaches a discount. Reservations are released when pending orders fail or are cancelled. A local Supabase integration suite covers date/minimum checks, usage release, and concurrent global limits; it must be run separately. Remaining limitations include card-only payment UI, zero default tax, and UK postcode-based shipping. See [Known Issues & Limitations](#known-issues--limitations).
 
@@ -413,7 +418,7 @@ data/                 Domain schemas, actions, services, repositories and mapper
 providers/             User/cart reducers and catalog state providers
 hooks/                 Search and interaction hooks
 utils/                 Supabase clients, errors, network helpers, audit and seed utilities
-supabase/migrations/   Four checked-in schema, privacy and RPC-permission migrations
+supabase/migrations/   13 checked-in schema, privacy, commerce and recovery migrations
 __tests__/             Jest app, component, data, hook, provider and utility tests
 __tests__/integration/ Opt-in local Supabase integration tests
 __mocks__/             Framework/external dependency mocks
@@ -506,7 +511,7 @@ See [Known Issues & Limitations](#known-issues--limitations) and [Future Roadmap
 
 1. **Tax and shipping scope:** tax defaults to zero, and shipping methods/prices use UK postcode zones; confirm applicable business, tax, and fulfillment requirements.
 2. **Payment scope:** the UI supports Stripe card payment only. Alternative payment methods are not implemented as complete server-validated flows.
-3. **Cross-system recovery:** Stripe and Supabase do not share a transaction. Checkout attempts to recover an order after an ambiguous RPC result and cancel an orphaned PaymentIntent when no order exists. A local integration test now covers replaying an initially unmatched webhook after its order appears; Stripe test-mode delivery, other partial failures, deployment configuration, and remaining retry paths still need verification.
+3. **Cross-system recovery:** Stripe and Supabase do not share a transaction. Checkout attempts to recover an order after an ambiguous RPC result and cancel an orphaned PaymentIntent when no order exists. Local integration tests cover replaying an initially unmatched webhook after its order appears, and the same-PaymentIntent test-mode failure→retry→success flow was verified in local and production checkout. Production webhook delivery HTTP response codes were not separately captured; other partial failures and reconciliation edge cases still need verification.
 
 ### Discounts and Promotions
 
@@ -538,20 +543,6 @@ Public profile, review, and wishlist routes follow the [Privacy Model and Data E
 ### Future Roadmap
 
 The roadmap lists remaining work based on the audited local checkout; implemented features are documented above.
-
-### PR 1: Checkout and Webhook Recovery
-
-- [x] Run the discount-redemption integration suite against local Supabase.
-  - [x] Local verification (2026-12-07): all 4 discount-redemption integration tests passed and the local migration history showed all 13 checked-in migrations applied, including `20261022130000_enforce_checkout_discount_redemptions.sql` and `20261205130000_keep_stock_reserved_for_retryable_payment_failures.sql`. The maintainer confirms production matches the local schema except for migrations on the current branch; production migration history was not queried directly.
-- [x] Test payment/webhook failure and retry flows against local Supabase and Stripe test environments.
-  - [x] Local Supabase webhook recovery: retain and replay the same `order_not_found` event ID when its order appears. Failed card attempts remain retryable on the same PaymentIntent without releasing inventory; cancellation releases reserved stock and bestseller counts once, and a later cancellation does not reverse a paid order. Reconciliation cancels stale retryable intents after 30 minutes. Checkout, webhook, and reconciliation tests passed locally.
-  - [x] Distinguish an expected missing order from a failed order lookup during reconciliation; a focused route test verifies that database errors are reported.
-  - [x] Stripe test-mode delivery (2026-12-07): `stripe listen` forwarded separate `payment_intent.payment_failed` and `payment_intent.succeeded` trigger events to `http://localhost:3000/api/webhooks/stripe`; both returned HTTP 200. The app logged `ORDER_NOT_FOUND` for each, so these events verified signature/delivery handling only, not order transitions. They were separate trigger fixtures, not a failure-to-success sequence on one PaymentIntent.
-  - [x] Verify failure-to-success retries for the same PaymentIntent through Stripe test-mode webhooks.
-    - [x] Stripe test-mode end-to-end verification (2026-12-07): in the local checkout against local Supabase, a Stripe insufficient-funds test card returned “Your card has insufficient funds” and kept the order reserved for retry. Retried from the same checkout with Stripe's success test card. Stripe CLI event queries filtered with `--delivery-success=true` confirmed `payment_intent.payment_failed` followed by `payment_intent.succeeded` for the same PaymentIntent (GBP 31.68; both events had `pending_webhooks: 0`). The checkout confirmation page showed both payment and fulfillment status as `PAID`. The test order remains in the local database. Test mode only; no live charge.
-    - [x] Local route-unit coverage: `__tests__/app/api/webhooks/stripe/route.test.ts` verifies `payment_intent.payment_failed` and `payment_intent.canceled` are forwarded to the transaction RPC; the targeted Jest run passed all 11 tests (`--coverage=false` avoids applying the global coverage threshold to this single-file run).
-    - [x] Local checkout-form retry coverage: `__tests__/app/checkout/useCheckoutForm.test.tsx` simulates a declined attempt followed by success with mocked Stripe, verifying the same order and PaymentIntent client secret are reused without creating a second checkout; the targeted Jest run passed all 19 tests. This is not an end-to-end Stripe verification.
-- [ ] Final deployment step: after the PR is reviewed and validated, apply this branch's migration(s) to the live database, then verify migration history and checkout behavior.
 
 ### PR 2: Commerce Requirements and Payment Methods
 
@@ -606,7 +597,26 @@ The roadmap lists remaining work based on the audited local checkout; implemente
 - [ ] Regenerate comparable mobile/desktop reports and improve the mobile performance baseline.
 - [ ] Measure query, Realtime, and application behavior under representative load.
 
-### Completed DevTools Work
+### Completed Work
+
+#### Checkout and Webhook Recovery
+
+- [x] Run the discount-redemption integration suite against local Supabase.
+  - [x] Local verification (2026-12-07): all 4 discount-redemption integration tests passed and the local migration history showed all 13 checked-in migrations applied, including `20261022130000_enforce_checkout_discount_redemptions.sql` and `20261205130000_keep_stock_reserved_for_retryable_payment_failures.sql`.
+- [x] Test payment/webhook failure and retry flows against local Supabase and Stripe test environments.
+  - [x] Local Supabase webhook recovery: retain and replay the same `order_not_found` event ID when its order appears. Failed card attempts remain retryable on the same PaymentIntent without releasing inventory; cancellation releases reserved stock and bestseller counts once, and a later cancellation does not reverse a paid order. Reconciliation cancels stale retryable intents after 30 minutes. Checkout, webhook, and reconciliation tests passed locally.
+  - [x] Distinguish an expected missing order from a failed order lookup during reconciliation; a focused route test verifies that database errors are reported.
+  - [x] Stripe test-mode delivery (2026-12-07): `stripe listen` forwarded separate `payment_intent.payment_failed` and `payment_intent.succeeded` trigger events to `http://localhost:3000/api/webhooks/stripe`; both returned HTTP 200. The app logged `ORDER_NOT_FOUND` for each, so these events verified signature/delivery handling only, not order transitions. They were separate trigger fixtures, not a failure-to-success sequence on one PaymentIntent.
+  - [x] Verify failure-to-success retries for the same PaymentIntent through Stripe test-mode webhooks.
+    - [x] Stripe test-mode end-to-end verification (2026-12-07): in the local checkout against local Supabase, a Stripe insufficient-funds test card returned “Your card has insufficient funds” and kept the order reserved for retry. Retried from the same checkout with Stripe's success test card. Stripe CLI event queries filtered with `--delivery-success=true` confirmed `payment_intent.payment_failed` followed by `payment_intent.succeeded` for the same PaymentIntent (GBP 31.68; both events had `pending_webhooks: 0`). The checkout confirmation page showed both payment and fulfillment status as `PAID`. The test order remains in the local database. Test mode only; no live charge.
+    - [x] Local route-unit coverage: `__tests__/app/api/webhooks/stripe/route.test.ts` verifies `payment_intent.payment_failed` and `payment_intent.canceled` are forwarded to the transaction RPC; the targeted Jest run passed all 11 tests (`--coverage=false` avoids applying the global coverage threshold to this single-file run).
+    - [x] Local checkout-form retry coverage: `__tests__/app/checkout/useCheckoutForm.test.tsx` simulates a declined attempt followed by success with mocked Stripe, verifying the same order and PaymentIntent client secret are reused without creating a second checkout; the targeted Jest run passed all 19 tests. This is not an end-to-end Stripe verification.
+- [x] Final deployment verification:
+  - [x] After PR #145 was merged, applied the seven migrations missing from production in timestamp order: `20261111185200_enforce_discount_code_uniqueness.sql`, `20261112192700_add_dev_tools_book_write_guard.sql`, `20261125185000_create_dev_tools_audit_outbox.sql`, `20261127183000_schedule_audit_log_retention.sql`, `20261203164500_retry_unmatched_checkout_webhooks.sql`, `20261204153000_prevent_duplicate_checkout_sales_count.sql`, and `20261205130000_keep_stock_reserved_for_retryable_payment_failures.sql`. A subsequent remote migration listing confirmed all 13 local and remote migration versions match.
+  - [x] Production checkout: the checkout displayed “Test Mode Enabled”; an insufficient-funds attempt with the Stripe test card ending `9995` showed the retry state, then a retry with the test card ending `4242` reached the order confirmation page with payment status `PAID` and fulfillment state `PENDING`. The Stripe payment details show a failed attempt followed by success on the same PaymentIntent. The Transactions list correctly shows only its final Succeeded state; a separate failed transaction row is not expected. This verifies checkout retry and order payment state. The webhook delivery HTTP response codes were not separately captured.
+
+#### DevTools Work
+
 - [x] Require an explicit `DEV_TOOLS_ALLOWED_SUPABASE_URL` match before destructive seed/reset operations.
 
 - [x] Make all development seeding and generated-data commands collision-aware, capacity-bounded, and safe to retry:
@@ -722,6 +732,6 @@ Faker-generated related data supports UI development and test setup. Full reset 
 
 ## Conclusion
 
-The checked-out repository provides a broad bookstore prototype with domain-oriented code, 11 checked-in database migrations, database-backed webhook idempotency, atomic discount reservation, and comprehensive configured Jest coverage. The November 20, 2026 local Jest (254 suites and 1,957 tests), lint, and production-build checks passed with the development-tools changes. These results do not verify a deployed Supabase project's migration/RLS state or live Stripe behavior.
+The checked-out repository provides a broad bookstore prototype with domain-oriented code, 13 checked-in database migrations, database-backed webhook idempotency, atomic discount reservation, and comprehensive configured Jest coverage. The November 20, 2026 local Jest (254 suites and 1,957 tests), lint, and production-build checks passed with the development-tools changes. Production migration history and Stripe test-mode checkout recovery were additionally verified on December 7, 2026; this does not verify live-mode payments or certify the application for commercial production.
 
 Before production commerce, verify Stripe test-mode delivery and remaining reconciliation failure paths. Then validate migrations, RLS, proxy trust, cron delivery, payment recovery, tax/shipping behavior, and accessibility in production-like environments. The personal-project dev console remains development-only, service-role privileged, and destructive by design. This assessment describes the current local changes based on commit `bf2e178`.
