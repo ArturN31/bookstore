@@ -17,6 +17,7 @@
         "test:db:dev-tools-orders": "jest --config jest.integration.config.js --runInBand --runTestsByPath __tests__/integration/devToolsOrders.integration.test.ts",
         "test:db:dev-tools-reviews": "jest --config jest.integration.config.js --runInBand --runTestsByPath __tests__/integration/devToolsReviews.integration.test.ts",
         "test:db:dev-tools-wishlists": "jest --config jest.integration.config.js --runInBand --runTestsByPath __tests__/integration/devToolsWishlists.integration.test.ts",
+        "test:db:ownership-rls": "jest --config jest.integration.config.js --runInBand --runTestsByPath __tests__/integration/userOwnedWritesRls.integration.test.ts",
         "test:db:privacy": "jest --config jest.integration.config.js --runInBand --runTestsByPath __tests__/integration/privacySettings.integration.test.ts",
         "test:db:rpc-security": "jest --config jest.integration.config.js --runInBand --runTestsByPath __tests__/integration/commerceRpcPermissions.integration.test.ts",
         "test:db:discount-redemption": "jest --config jest.integration.config.js --runInBand --runTestsByPath __tests__/integration/checkoutDiscountRedemption.integration.test.ts",

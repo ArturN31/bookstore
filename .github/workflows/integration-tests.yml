@@ -43,6 +43,9 @@ jobs:
                   echo "SUPABASE_INTEGRATION_ANON_KEY=$ANON_KEY" >> $GITHUB_ENV
                   echo "SUPABASE_INTEGRATION_SERVICE_KEY=$SERVICE_ROLE_KEY" >> $GITHUB_ENV
 
+            - name: Run User Owned Writes Integration Tests
+              run: npm run test:db:ownership-rls
+
             - name: Run Privacy Settings Integration Tests
               run: npm run test:db:privacy
 
