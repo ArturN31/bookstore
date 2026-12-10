@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/utils/db/admin';
+import { getTrustedClientIpFromHeaders } from '@/utils/network/getAppClientIp';
 
 export type SecurityAuditEventType =
     | 'PASSWORD_CHANGE'
@@ -56,19 +57,13 @@ export async function getSecurityAuditRequestMetadata(
     let userAgent = 'unknown';
 
     if (requestHeaders) {
-        clientIp =
-            requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-            requestHeaders.get('x-real-ip') ??
-            'unknown';
+        clientIp = getTrustedClientIpFromHeaders(requestHeaders) ?? 'unknown';
         userAgent = requestHeaders.get('user-agent') ?? 'unknown';
     } else {
         try {
             const { headers } = await import('next/headers');
             const headerList = await headers();
-            clientIp =
-                headerList.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-                headerList.get('x-real-ip') ??
-                'unknown';
+            clientIp = getTrustedClientIpFromHeaders(headerList) ?? 'unknown';
             userAgent = headerList.get('user-agent') ?? 'unknown';
         } catch {
             if (process.env.NODE_ENV !== 'test') {

@@ -294,7 +294,7 @@ Zod validation and shared Supabase error utilities are used across important bou
 
 - Development seed/reset actions are destructive and use service-role privileges. The app-mode guard prevents access outside development, but operators must also ensure the configured Supabase project is the intended development database.
 - Reconciliation does not check the result of deleting an unmatched webhook event before replaying it.
-- IP rate limiting trusts edge-provided client-IP headers. The production proxy must overwrite them and prevent direct-origin access.
+- IP-based rate limiting and security-audit metadata now accept only a validated `x-real-ip` header, matching the documented Vercel proxy behavior; deployment and custom-domain verification are still pending.
 - Production catalog inspection on December 8, 2026 found that RLS is enabled on all 15 public tables and the checkout/webhook RPC grants are restricted to `service_role`, but authenticated insert policies on `users`, `shopping_carts`, `shopping_cart_items`, `book_reviews`, and `wishlist` did not verify row ownership. See PR 3's migration and local ownership-RLS test; production verification remains blocked until the fix is reviewed and deployed.
 - There is no complete durable audit delivery, structured error reporting, or alerting stack.
 
@@ -469,7 +469,7 @@ NEXT_PUBLIC_HCAPTCHA_SITE_KEY=<hcaptcha-site-key>
 
 `SUPABASE_SECRET_KEY`, `UPSTASH_REDIS_REST_TOKEN`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `CRON_SECRET` are server-only secrets. Never prefix them with `NEXT_PUBLIC_` or expose them to the browser. The Supabase public key and Stripe publishable key are intended for browser use. Configure the matching hCaptcha secret in the Supabase Auth dashboard; application code consumes the site key/token.
 
-The `/api/cron/reconcile` and `/api/cron/security-audit` endpoints require `CRON_SECRET`; configure any scheduler to send the matching authorization header. DevTools audit events are delivered opportunistically during development actions, with the security-audit endpoint available for manual recovery. Do not schedule that endpoint with Vercel Cron: Vercel invokes cron jobs only on production deployments, where DevTools is disabled. Supabase `pg_cron` deletes `audit_logs` rows older than 90 days daily at 12:00 UTC. IP-based limiting reads edge-provided headers such as `cf-connecting-ip` or `x-real-ip`. Production must ensure the trusted edge overwrites these headers and that the origin cannot be reached directly by untrusted clients.
+The `/api/cron/reconcile` and `/api/cron/security-audit` endpoints require `CRON_SECRET`; configure any scheduler to send the matching authorization header. DevTools audit events are delivered opportunistically during development actions, with the security-audit endpoint available for manual recovery. Do not schedule that endpoint with Vercel Cron: Vercel invokes cron jobs only on production deployments, where DevTools is disabled. Supabase `pg_cron` deletes `audit_logs` rows older than 90 days daily at 12:00 UTC. IP-based limiting and security-audit metadata use only a syntactically valid `x-real-ip`; they ignore `cf-connecting-ip` and `x-forwarded-for`. This relies on Vercel's documented proxy behavior, so verify all production/custom domains and direct-origin exposure before deployment.
 
 `DEV_TOOLS_ALLOWED_SUPABASE_URL` is a server-only safety allowlist for destructive `/dev-tools` actions. Set it to the exact API origin of the intended development Supabase project; actions are blocked unless it matches `NEXT_PUBLIC_SUPABASE_DB_URL`. Do not point it at production or a customer database.
 
@@ -559,6 +559,9 @@ The roadmap lists remaining work based on the audited local checkout; implemente
   - [x] Added `20261208162500_enforce_authenticated_row_ownership.sql`; after applying it to local Supabase, `npm run test:db:ownership-rls` and the privacy/RPC-permission suites passed (8 tests total), and TypeScript and ESLint passed.
   - [ ] Review and deploy the ownership-policy migration, then recheck production RLS policies and rerun the integration tests against a disposable database. Do not run mutation-based RLS tests against production.
 - [ ] Verify trusted-proxy/client-IP configuration and prevent direct-origin access.
+  - [x] Confirmed the production app is hosted on Vercel; an unauthenticated request to its generated production deployment URL returned a redirect to Vercel SSO (`Server: Vercel`, `X-Vercel-Id`).
+  - [x] Updated client-IP extraction and security-audit metadata to use only validated `x-real-ip`; added focused tests proving `cf-connecting-ip` and `x-forwarded-for` are ignored. Vercel documents that it overwrites `x-forwarded-for` and that `x-real-ip` is equivalent.
+  - [ ] Deploy the change and verify protection/direct-origin behavior for every production and custom domain. The generated deployment URL check alone does not establish protection for all domains.
 - [ ] Check cron authorization, scheduler delivery, and reconciliation alerts in deployment.
 - [ ] Add environment validation and a safe `.env.example` template.
 

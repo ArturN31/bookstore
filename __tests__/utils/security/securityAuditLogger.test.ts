@@ -177,14 +177,16 @@ describe('securityAuditLogger', () => {
     });
 
     describe('client IP and User-Agent extraction', () => {
-        it('should extract IP from x-forwarded-for, x-real-ip, or default to unknown using requestHeaders', async () => {
+        it('should use the trusted x-real-ip header and ignore forwarded headers', async () => {
             const headersWithForwarded = new Headers({
                 'x-forwarded-for': '203.0.113.195, 70.41.3.18',
+                'cf-connecting-ip': '203.0.113.196',
+                'x-real-ip': '203.0.113.197',
                 'user-agent': 'Agent1',
             });
             await recordSecurityAuditLog('SUCCESSFUL_REGISTRATION', 'u1', {}, headersWithForwarded);
             await flushMicrotasks();
-            expect(mockInsert.mock.calls[0][0].metadata.ip).toBe('203.0.113.195');
+            expect(mockInsert.mock.calls[0][0].metadata.ip).toBe('203.0.113.197');
 
             const headersWithRealIp = new Headers({
                 'x-real-ip': '198.51.100.14',
@@ -214,15 +216,17 @@ describe('securityAuditLogger', () => {
             expect(insertedPayload.metadata.userAgent).toBe('unknown');
         });
 
-        it('should extract IP from x-forwarded-for, x-real-ip, or default to unknown using next/headers()', async () => {
+        it('should use the trusted x-real-ip header or default to unknown using next/headers()', async () => {
             const mockHeaderList1 = new Headers({
                 'x-forwarded-for': '12.34.56.78',
+                'cf-connecting-ip': '12.34.56.79',
+                'x-real-ip': '12.34.56.80',
                 'user-agent': 'ListAgent1',
             });
             (headers as jest.Mock).mockResolvedValueOnce(mockHeaderList1);
             await recordSecurityAuditLog('ADMIN_ACTION', 'admin-1', {});
             await flushMicrotasks();
-            expect(mockInsert.mock.calls[0][0].metadata.ip).toBe('12.34.56.78');
+            expect(mockInsert.mock.calls[0][0].metadata.ip).toBe('12.34.56.80');
 
             const mockHeaderList2 = new Headers({
                 'x-real-ip': '11.22.33.44',

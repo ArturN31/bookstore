@@ -20,22 +20,24 @@ describe('getAppClientIp', () => {
         else Reflect.set(process.env, 'NODE_ENV', originalNodeEnv);
     });
 
-    it('prefers the Cloudflare client address and validates it', async () => {
+    it('uses the Vercel real IP header and ignores client-supplied proxy headers', async () => {
         setHeaders({
             'cf-connecting-ip': '203.0.113.10',
             'x-real-ip': '203.0.113.20',
+            'x-forwarded-for': '203.0.113.30',
         });
 
-        await expect(getAppClientIp()).resolves.toBe('203.0.113.10');
+        await expect(getAppClientIp()).resolves.toBe('203.0.113.20');
     });
 
-    it('uses a valid real IP when the Cloudflare value is malformed', async () => {
+    it('does not fall back to untrusted headers when x-real-ip is malformed', async () => {
         setHeaders({
-            'cf-connecting-ip': 'not-an-ip',
-            'x-real-ip': '2001:db8::1',
+            'cf-connecting-ip': '2001:db8::1',
+            'x-real-ip': 'not-an-ip',
+            'x-forwarded-for': '203.0.113.9',
         });
 
-        await expect(getAppClientIp()).resolves.toBe('2001:db8::1');
+        await expect(getAppClientIp()).resolves.toBe('unknown');
     });
 
     it('does not trust client-controlled forwarded-for values', async () => {
