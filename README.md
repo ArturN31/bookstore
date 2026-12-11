@@ -563,6 +563,13 @@ The roadmap lists remaining work based on the audited local checkout; implemente
   - [x] Updated client-IP extraction and security-audit metadata to use only validated `x-real-ip`; added focused tests proving `cf-connecting-ip` and `x-forwarded-for` are ignored. Vercel documents that it overwrites `x-forwarded-for` and that `x-real-ip` is equivalent.
   - [ ] Deploy the change and verify protection/direct-origin behavior for every production and custom domain. The generated deployment URL check alone does not establish protection for all domains.
 - [ ] Check cron authorization, scheduler delivery, and reconciliation alerts in deployment.
+  - [x] Both cron routes reject requests unless `Authorization: Bearer <CRON_SECRET>` matches the configured server secret; route tests cover missing and incorrect credentials.
+  - [x] Reconciliation now responds with HTTP 500 and `success: false` when any record-level error occurs, preserving the per-record summary and logging the failure so a monitoring scheduler can detect partial failures. Route tests verify partial errors are not reported as success.
+  - [x] Added a Vercel Cron entry for `/api/cron/reconcile` once daily at 03:17 UTC; only this production reconciliation endpoint is scheduled. Vercel Hobby may invoke it any time during the configured hour.
+  - [x] Unauthenticated GETs to both production cron URLs returned Vercel SSO redirects (HTTP 302), so the routes were not reached. No cron secret was sent and no reconciliation was triggered.
+  - [x] Confirmed Vercel project settings show `CRON_SECRET` configured.
+  - [ ] Deploy the current code so the cron configuration and `CRON_SECRET` are active, then verify the job appears in Vercel and its first invocation reaches the route successfully. Vercel sends `CRON_SECRET` as the Bearer token automatically; check that deployment protection does not redirect the invocation.
+  - [ ] Verify failure visibility and configure alerting if needed. Vercel Cron does not retry failed invocations; inspect its logs/monitoring. Do not schedule the DevTools audit endpoint in production.
 - [ ] Add environment validation and a safe `.env.example` template.
 
 ### PR 4: Application Security and Reliability

@@ -183,6 +183,16 @@ export async function GET(req: Request): Promise<Response> {
         await processStaleOrders(supabase, summary);
         await processUnmatchedEvents(supabase, summary);
 
+        if (summary.errors.length > 0) {
+            console.error('[Reconciliation Error] Some records could not be reconciled.', {
+                errors: summary.errors,
+            });
+            return NextResponse.json(
+                { success: false, summary },
+                { status: 500 },
+            );
+        }
+
         return NextResponse.json({ success: true, summary }, { status: 200 });
     } catch (error: unknown) {
         const message = error instanceof Error ? error.message : 'Internal Server Error';
