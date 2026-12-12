@@ -7,17 +7,19 @@ function normalizeIp(value: string | null): string | null {
     return null;
 }
 
+export function getTrustedClientIpFromHeaders(headerList: Headers): string | null {
+    return normalizeIp(headerList.get('x-real-ip'));
+}
+
 export async function getAppClientIp(): Promise<string> {
     const headerList = await headers();
 
-    const platformIp =
-        normalizeIp(headerList.get('cf-connecting-ip')) ??
-        normalizeIp(headerList.get('x-real-ip'));
+    const platformIp = getTrustedClientIpFromHeaders(headerList);
     if (platformIp) return platformIp;
 
     if (process.env.NODE_ENV === 'production')
         throw new Error(
-            'No trusted client IP header was provided. Configure the edge proxy to set x-real-ip or cf-connecting-ip.',
+            'No trusted client IP header was provided. Configure Vercel to provide x-real-ip.',
         );
 
     return 'unknown';

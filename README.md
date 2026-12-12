@@ -11,7 +11,7 @@ This repository is an application project, not a claim that a fully operated ret
 ## Project Status
 
 **Status:** Feature-rich bookstore prototype; local tests, lint, and production build pass. Production commerce readiness remains conditional on the security, payment, database, and deployment work below.
-**Checkout recovery:** PR #145 is complete. Production migration history is aligned with all 13 checked-in migrations, and the same-PaymentIntent Stripe test-mode failure→retry→success flow was verified. One paid test order remains in production; see [Checkout Boundary](#checkout-boundary) before repeating the test.
+**Checkout recovery:** PR #145 is complete. Production migration history was aligned with the 13 migrations then present, and the same-PaymentIntent Stripe test-mode failure→retry→success flow was verified. PR 3's RLS verification found overly broad user-owned-row insert policies in production; a corrective migration and tests now pass locally but must be reviewed and deployed before those policies are considered verified. One paid test order remains in production; see [Checkout Boundary](#checkout-boundary) before repeating the test.
 **Audit snapshot:** November 20, 2026, local `master` at `bf2e178` with current uncommitted development-tools changes.
 **Automated verification:** 254 Jest suites, 1,957 tests, and one snapshot passed; configured coverage is 100% across statements, branches, functions, and lines; ESLint and the production build passed.
 
@@ -103,12 +103,12 @@ Key implementation areas:
 - [providers/](providers/) — user/cart reducers and catalog/filter state.
 - [hooks/](hooks/) — search and interaction hooks.
 - [utils/](utils/) — Supabase clients, error/network helpers, rate limiting, audit logging, and seed utilities.
-- [supabase/migrations/](supabase/migrations/) — 13 checked-in SQL migrations, including schema/RPC definitions, privacy/RPC permission updates, atomic discount redemption, and checkout/webhook recovery.
+- [supabase/migrations/](supabase/migrations/) — SQL migrations for schema/RPC definitions, privacy/RPC permission updates, atomic discount redemption, and checkout/webhook recovery. The current RLS correction migration is not yet deployed to production.
 - [database.types.ts](database.types.ts) — generated TypeScript declarations; this file complements but does not replace executable SQL migrations.
 
 ### Backend and Database Configuration Caveat
 
-The repository contains migrations for the captured schema and subsequent privacy and commerce-RPC permission changes. The application source cannot establish whether a deployed Supabase project has applied these migrations or matches the local migration history. Apply and verify migrations in a disposable database and compare deployment migration state before relying on policies, grants, or RPC behavior in production.
+The repository contains migrations for the captured schema and subsequent privacy and commerce-RPC permission changes. Production migration history was checked on December 7, 2026 and matched all 13 migrations then present. A December 8, 2026 metadata check confirmed RLS is enabled on all 15 public tables and checked key policy definitions and RPC grants; it also found permissive ownership checks on several authenticated insert policies. Migration `20261208162500_enforce_authenticated_row_ownership.sql` corrects these locally and its behavior tests pass against local Supabase, but it has not been reviewed or applied to production. Do not treat production RLS write isolation as fully verified until that migration is deployed and rechecked.
 
 ## Implemented Features
 
@@ -294,8 +294,8 @@ Zod validation and shared Supabase error utilities are used across important bou
 
 - Development seed/reset actions are destructive and use service-role privileges. The app-mode guard prevents access outside development, but operators must also ensure the configured Supabase project is the intended development database.
 - Reconciliation does not check the result of deleting an unmatched webhook event before replaying it.
-- IP rate limiting trusts edge-provided client-IP headers. The production proxy must overwrite them and prevent direct-origin access.
-- Verify deployed RLS policies and the service-role-only commerce RPC grants against the committed migrations.
+- IP-based rate limiting and security-audit metadata now accept only a validated `x-real-ip` header, matching the documented Vercel proxy behavior; deployment and custom-domain verification are still pending.
+- Production catalog inspection on December 8, 2026 found that RLS is enabled on all 15 public tables and the checkout/webhook RPC grants are restricted to `service_role`, but authenticated insert policies on `users`, `shopping_carts`, `shopping_cart_items`, `book_reviews`, and `wishlist` did not verify row ownership. See PR 3's migration and local ownership-RLS test; production verification remains blocked until the fix is reviewed and deployed.
 - There is no complete durable audit delivery, structured error reporting, or alerting stack.
 
 ## Testing and Quality Assurance
@@ -304,7 +304,7 @@ Zod validation and shared Supabase error utilities are used across important bou
 
 Tests in [__tests__/](__tests__/) cover app/components, domain actions/services/repositories/schemas, hooks, providers/reducers, and utilities. Framework and external-service mocks are in [__mocks__/](__mocks__/). The standard Jest suite excludes opt-in database integration tests.
 
-The local Supabase integration suites cover privacy behavior, commerce RPC role permissions, checkout discount redemption and webhook recovery, and repeat-run book, discount, review, and wishlist generation in dev-tools, plus additive order and cart generation. They require a running local Supabase stack and loopback endpoint; commands are `npm run test:db:privacy`, `npm run test:db:rpc-security`, `npm run test:db:discount-redemption`, `npm run test:db:checkout-webhook-recovery`, `npm run test:db:dev-tools-books`, `npm run test:db:dev-tools-discounts`, `npm run test:db:dev-tools-reviews`, `npm run test:db:dev-tools-wishlists`, `npm run test:db:dev-tools-orders`, and `npm run test:db:dev-tools-carts`. On October 26, 2026, the first three suites passed locally (4 privacy tests, 2 RPC-permission tests, and 4 discount-redemption tests). The dev-tools book, discount, review, wishlist, order, and cart integration tests are validated against local Supabase. On December 5, 2026, all 13 checked-in migrations were applied to the local stack, and the checkout discount-redemption, webhook-recovery, and commerce-RPC suites passed (10 tests total). This verifies the local Supabase environment only; deployed database migration state and policies were not inspected. There is no configured browser E2E suite, and mocks do not establish live Stripe delivery or deployed database correctness.
+The local Supabase integration suites cover privacy behavior, commerce RPC role permissions, user-owned-row RLS, checkout discount redemption and webhook recovery, and repeat-run book, discount, review, and wishlist generation in dev-tools, plus additive order and cart generation. They require a running local Supabase stack and loopback endpoint; commands are `npm run test:db:privacy`, `npm run test:db:rpc-security`, `npm run test:db:ownership-rls`, `npm run test:db:discount-redemption`, `npm run test:db:checkout-webhook-recovery`, `npm run test:db:dev-tools-books`, `npm run test:db:dev-tools-discounts`, `npm run test:db:dev-tools-reviews`, `npm run test:db:dev-tools-wishlists`, `npm run test:db:dev-tools-orders`, and `npm run test:db:dev-tools-carts`. On October 26, 2026, the privacy, RPC-permission, and discount-redemption suites passed locally (4, 2, and 4 tests, respectively). The dev-tools book, discount, review, wishlist, order, and cart integration tests are validated against local Supabase. On December 5, 2026, all 13 migrations then present were applied to the local stack, and the checkout discount-redemption, webhook-recovery, and commerce-RPC suites passed (10 tests total). Integration tests verify local Supabase behavior only; production migration history and RLS catalogs were checked read-only on December 7-8, 2026, but production RLS behavior has not been mutation-tested. There is no configured browser E2E suite, and mocks do not establish live Stripe delivery or deployed database correctness.
 
 ### Current Coverage
 
@@ -418,7 +418,7 @@ data/                 Domain schemas, actions, services, repositories and mapper
 providers/             User/cart reducers and catalog state providers
 hooks/                 Search and interaction hooks
 utils/                 Supabase clients, errors, network helpers, audit and seed utilities
-supabase/migrations/   13 checked-in schema, privacy, commerce and recovery migrations
+supabase/migrations/   14 migration files, including the pending ownership-RLS correction
 __tests__/             Jest app, component, data, hook, provider and utility tests
 __tests__/integration/ Opt-in local Supabase integration tests
 __mocks__/             Framework/external dependency mocks
@@ -448,32 +448,15 @@ npm ci
 
 ### Configure Environment Variables
 
-Create `.env.local` in the repository root. Environment files are ignored by Git; never commit real credentials. This repository does not currently include a `.env.example`.
-
-```dotenv
-NEXT_PUBLIC_SUPABASE_DB_URL=https://<project-ref>.supabase.co
-DEV_TOOLS_ALLOWED_SUPABASE_URL=https://<intended-development-project-ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLIC_KEY=<supabase-publishable-or-anon-key>
-SUPABASE_SECRET_KEY=<server-only-supabase-secret-key>
-
-UPSTASH_REDIS_REST_URL=https://<redis-database>.upstash.io
-UPSTASH_REDIS_REST_TOKEN=<server-only-upstash-rest-token>
-
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_<value>
-STRIPE_SECRET_KEY=sk_test_<value>
-STRIPE_WEBHOOK_SECRET=whsec_<value>
-
-CRON_SECRET=<server-only-cron-secret>
-NEXT_PUBLIC_HCAPTCHA_SITE_KEY=<hcaptcha-site-key>
-```
+Copy `.env.example` to `.env.local` in the repository root and replace every placeholder with the appropriate value. The template includes application, integration-test, and tooling variables; integration credentials must point only to a disposable database. Environment files are ignored by Git except for the placeholder-only `.env.example`; never commit real credentials.
 
 `SUPABASE_SECRET_KEY`, `UPSTASH_REDIS_REST_TOKEN`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `CRON_SECRET` are server-only secrets. Never prefix them with `NEXT_PUBLIC_` or expose them to the browser. The Supabase public key and Stripe publishable key are intended for browser use. Configure the matching hCaptcha secret in the Supabase Auth dashboard; application code consumes the site key/token.
 
-The `/api/cron/reconcile` and `/api/cron/security-audit` endpoints require `CRON_SECRET`; configure any scheduler to send the matching authorization header. DevTools audit events are delivered opportunistically during development actions, with the security-audit endpoint available for manual recovery. Do not schedule that endpoint with Vercel Cron: Vercel invokes cron jobs only on production deployments, where DevTools is disabled. Supabase `pg_cron` deletes `audit_logs` rows older than 90 days daily at 12:00 UTC. IP-based limiting reads edge-provided headers such as `cf-connecting-ip` or `x-real-ip`. Production must ensure the trusted edge overwrites these headers and that the origin cannot be reached directly by untrusted clients.
+The `/api/cron/reconcile` and `/api/cron/security-audit` endpoints require `CRON_SECRET`; configure any scheduler to send the matching authorization header. DevTools audit events are delivered opportunistically during development actions, with the security-audit endpoint available for manual recovery. Do not schedule that endpoint with Vercel Cron: Vercel invokes cron jobs only on production deployments, where DevTools is disabled. Supabase `pg_cron` deletes `audit_logs` rows older than 90 days daily at 12:00 UTC. IP-based limiting and security-audit metadata use only a syntactically valid `x-real-ip`; they ignore `cf-connecting-ip` and `x-forwarded-for`. This relies on Vercel's documented proxy behavior, so verify all production/custom domains and direct-origin exposure before deployment.
 
 `DEV_TOOLS_ALLOWED_SUPABASE_URL` is a server-only safety allowlist for destructive `/dev-tools` actions. Set it to the exact API origin of the intended development Supabase project; actions are blocked unless it matches `NEXT_PUBLIC_SUPABASE_DB_URL`. Do not point it at production or a customer database.
 
-The optional type-refresh script additionally requires `NEXT_PUBLIC_SUPABASE_PROJECT_ID` in `.env`. It generates types from the configured remote Supabase project, so confirm the target before running it.
+The type-refresh script uses `NEXT_PUBLIC_SUPABASE_PROJECT_ID` in `.env.local`. It generates types from the configured remote Supabase project, so confirm the target before running it.
 
 ### Start Development
 
@@ -553,9 +536,24 @@ The roadmap lists remaining work based on the audited local checkout; implemente
 ### PR 3: Deployment Readiness
 
 - [ ] Verify the deployment has applied and tested the committed migrations and RLS policies.
+  - [x] Production migration history (2026-12-07): remote listing matched all 13 migrations then present.
+  - [x] Production metadata check (2026-12-08): RLS enabled on all 15 public tables; the reviewed privacy policies and service-role-only commerce RPC grants matched their migrations.
+  - [x] Found permissive ownership checks on authenticated inserts to `users`, `shopping_carts`, `shopping_cart_items`, `book_reviews`, and `wishlist`. The focused ownership integration test failed against the pre-fix local policy set, reproducing cross-user writes.
+  - [x] Added `20261208162500_enforce_authenticated_row_ownership.sql`; after applying it to local Supabase, `npm run test:db:ownership-rls` and the privacy/RPC-permission suites passed (8 tests total), and TypeScript and ESLint passed.
+  - [ ] Review and deploy the ownership-policy migration, then recheck production RLS policies and rerun the integration tests against a disposable database. Do not run mutation-based RLS tests against production.
 - [ ] Verify trusted-proxy/client-IP configuration and prevent direct-origin access.
+  - [x] Confirmed the production app is hosted on Vercel; an unauthenticated request to its generated production deployment URL returned a redirect to Vercel SSO (`Server: Vercel`, `X-Vercel-Id`).
+  - [x] Updated client-IP extraction and security-audit metadata to use only validated `x-real-ip`; added focused tests proving `cf-connecting-ip` and `x-forwarded-for` are ignored. Vercel documents that it overwrites `x-forwarded-for` and that `x-real-ip` is equivalent.
+  - [ ] Deploy the change and verify protection/direct-origin behavior for every production and custom domain. The generated deployment URL check alone does not establish protection for all domains.
 - [ ] Check cron authorization, scheduler delivery, and reconciliation alerts in deployment.
-- [ ] Add environment validation and a safe `.env.example` template.
+  - [x] Both cron routes reject requests unless `Authorization: Bearer <CRON_SECRET>` matches the configured server secret; route tests cover missing and incorrect credentials.
+  - [x] Reconciliation now responds with HTTP 500 and `success: false` when any record-level error occurs, preserving the per-record summary and logging the failure so a monitoring scheduler can detect partial failures. Route tests verify partial errors are not reported as success.
+  - [x] Added a Vercel Cron entry for `/api/cron/reconcile` once daily at 03:17 UTC; only this production reconciliation endpoint is scheduled. Vercel Hobby may invoke it any time during the configured hour.
+  - [x] Unauthenticated GETs to both production cron URLs returned Vercel SSO redirects (HTTP 302), so the routes were not reached. No cron secret was sent and no reconciliation was triggered.
+  - [x] Confirmed Vercel project settings show `CRON_SECRET` configured.
+  - [ ] Deploy the current code so the cron configuration and `CRON_SECRET` are active, then verify the job appears in Vercel and its first invocation reaches the route successfully. Vercel sends `CRON_SECRET` as the Bearer token automatically; check that deployment protection does not redirect the invocation.
+  - [ ] Verify failure visibility and configure alerting if needed. Vercel Cron does not retry failed invocations; inspect its logs/monitoring. Do not schedule the DevTools audit endpoint in production.
+- [X] Add a safe `.env.example` template.
 
 ### PR 4: Application Security and Reliability
 
@@ -732,6 +730,6 @@ Faker-generated related data supports UI development and test setup. Full reset 
 
 ## Conclusion
 
-The checked-out repository provides a broad bookstore prototype with domain-oriented code, 13 checked-in database migrations, database-backed webhook idempotency, atomic discount reservation, and comprehensive configured Jest coverage. The November 20, 2026 local Jest (254 suites and 1,957 tests), lint, and production-build checks passed with the development-tools changes. Production migration history and Stripe test-mode checkout recovery were additionally verified on December 7, 2026; this does not verify live-mode payments or certify the application for commercial production.
+The checked-out repository provides a broad bookstore prototype with domain-oriented code, 14 migration files, database-backed webhook idempotency, atomic discount reservation, and comprehensive configured Jest coverage. The ownership-RLS correction is local and not yet deployed. The November 20, 2026 local Jest (254 suites and 1,957 tests), lint, and production-build checks passed with the development-tools changes. Production migration history and Stripe test-mode checkout recovery were additionally verified on December 7, 2026; this does not verify live-mode payments or certify the application for commercial production.
 
 Before production commerce, verify Stripe test-mode delivery and remaining reconciliation failure paths. Then validate migrations, RLS, proxy trust, cron delivery, payment recovery, tax/shipping behavior, and accessibility in production-like environments. The personal-project dev console remains development-only, service-role privileged, and destructive by design. This assessment describes the current local changes based on commit `bf2e178`.

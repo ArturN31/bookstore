@@ -300,8 +300,8 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         const res = await GET(req);
         const json = (await res.json()) as { success: boolean; summary: { errors: string[] } };
 
-        expect(res.status).toBe(200);
-        expect(json.success).toBe(true);
+        expect(res.status).toBe(500);
+        expect(json.success).toBe(false);
         expect(json.summary.errors).toContain(
             'Order ord_err_std Stripe/Process error: Stripe API standard error',
         );
@@ -347,8 +347,8 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         const res = await GET(req);
         const json = (await res.json()) as { success: boolean; summary: { errors: string[] } };
 
-        expect(res.status).toBe(200);
-        expect(json.success).toBe(true);
+        expect(res.status).toBe(500);
+        expect(json.success).toBe(false);
         expect(json.summary.errors).toContain(
             'Order ord_err_non Stripe/Process error: Unknown error',
         );
@@ -397,8 +397,8 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         const res = await GET(req);
         const json = (await res.json()) as { success: boolean; summary: { errors: string[] } };
 
-        expect(res.status).toBe(200);
-        expect(json.success).toBe(true);
+        expect(res.status).toBe(500);
+        expect(json.success).toBe(false);
         expect(json.summary.errors).toContain(
             'Event evt_err_std reconciliation error: Stripe event standard error',
         );
@@ -445,8 +445,8 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         const res = await GET(req);
         const json = (await res.json()) as { success: boolean; summary: { errors: string[] } };
 
-        expect(res.status).toBe(200);
-        expect(json.success).toBe(true);
+        expect(res.status).toBe(500);
+        expect(json.success).toBe(false);
         expect(json.summary.errors).toContain(
             'Event evt_err_non reconciliation error: Unknown error',
         );
@@ -558,8 +558,8 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         const res = await GET(req);
         const json = (await res.json()) as { success: boolean; summary: { errors: string[] } };
 
-        expect(res.status).toBe(200);
-        expect(json.success).toBe(true);
+        expect(res.status).toBe(500);
+        expect(json.success).toBe(false);
         expect(json.summary.errors.length).toBeGreaterThan(0);
         expect(stripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_req_pm');
         expect(mockSupabase.rpc).toHaveBeenCalledWith(
@@ -668,8 +668,8 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         const res = await GET(req);
         const json = (await res.json()) as { success: boolean; summary: { errors: string[] } };
 
-        expect(res.status).toBe(200);
-        expect(json.success).toBe(true);
+        expect(res.status).toBe(500);
+        expect(json.success).toBe(false);
         expect(json.summary.errors.length).toBeGreaterThan(0);
         expect(json.summary.errors.some((error) => error.startsWith('Event evt_no_match '))).toBe(
             false,
@@ -811,8 +811,8 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
             summary: { processedUnmatchedEvents: number; errors: string[] };
         };
 
-        expect(response.status).toBe(200);
-        expect(json.success).toBe(true);
+        expect(response.status).toBe(500);
+        expect(json.success).toBe(false);
         expect(mockSupabase.rpc).not.toHaveBeenCalled();
         expect(json.summary.processedUnmatchedEvents).toBe(0);
         expect(json.summary.errors).toContain(
@@ -882,8 +882,8 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
             summary: { processedUnmatchedEvents: number; errors: string[] };
         };
 
-        expect(response.status).toBe(200);
-        expect(json.success).toBe(true);
+        expect(response.status).toBe(500);
+        expect(json.success).toBe(false);
         expect(json.summary.processedUnmatchedEvents).toBe(0);
         expect(json.summary.errors).toContain(
             'Event evt_unprocessed RPC error: INVALID_STATE_TRANSITION',
