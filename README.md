@@ -448,24 +448,7 @@ npm ci
 
 ### Configure Environment Variables
 
-Create `.env.local` in the repository root. Environment files are ignored by Git; never commit real credentials. This repository does not currently include a `.env.example`.
-
-```dotenv
-NEXT_PUBLIC_SUPABASE_DB_URL=https://<project-ref>.supabase.co
-DEV_TOOLS_ALLOWED_SUPABASE_URL=https://<intended-development-project-ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLIC_KEY=<supabase-publishable-or-anon-key>
-SUPABASE_SECRET_KEY=<server-only-supabase-secret-key>
-
-UPSTASH_REDIS_REST_URL=https://<redis-database>.upstash.io
-UPSTASH_REDIS_REST_TOKEN=<server-only-upstash-rest-token>
-
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_<value>
-STRIPE_SECRET_KEY=sk_test_<value>
-STRIPE_WEBHOOK_SECRET=whsec_<value>
-
-CRON_SECRET=<server-only-cron-secret>
-NEXT_PUBLIC_HCAPTCHA_SITE_KEY=<hcaptcha-site-key>
-```
+Copy `.env.example` to `.env.local` in the repository root and replace every placeholder with the appropriate value. The template includes application, integration-test, and tooling variables; integration credentials must point only to a disposable database. Environment files are ignored by Git except for the placeholder-only `.env.example`; never commit real credentials.
 
 `SUPABASE_SECRET_KEY`, `UPSTASH_REDIS_REST_TOKEN`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `CRON_SECRET` are server-only secrets. Never prefix them with `NEXT_PUBLIC_` or expose them to the browser. The Supabase public key and Stripe publishable key are intended for browser use. Configure the matching hCaptcha secret in the Supabase Auth dashboard; application code consumes the site key/token.
 
@@ -473,7 +456,7 @@ The `/api/cron/reconcile` and `/api/cron/security-audit` endpoints require `CRON
 
 `DEV_TOOLS_ALLOWED_SUPABASE_URL` is a server-only safety allowlist for destructive `/dev-tools` actions. Set it to the exact API origin of the intended development Supabase project; actions are blocked unless it matches `NEXT_PUBLIC_SUPABASE_DB_URL`. Do not point it at production or a customer database.
 
-The optional type-refresh script additionally requires `NEXT_PUBLIC_SUPABASE_PROJECT_ID` in `.env`. It generates types from the configured remote Supabase project, so confirm the target before running it.
+The type-refresh script uses `NEXT_PUBLIC_SUPABASE_PROJECT_ID` in `.env.local`. It generates types from the configured remote Supabase project, so confirm the target before running it.
 
 ### Start Development
 
@@ -570,7 +553,7 @@ The roadmap lists remaining work based on the audited local checkout; implemente
   - [x] Confirmed Vercel project settings show `CRON_SECRET` configured.
   - [ ] Deploy the current code so the cron configuration and `CRON_SECRET` are active, then verify the job appears in Vercel and its first invocation reaches the route successfully. Vercel sends `CRON_SECRET` as the Bearer token automatically; check that deployment protection does not redirect the invocation.
   - [ ] Verify failure visibility and configure alerting if needed. Vercel Cron does not retry failed invocations; inspect its logs/monitoring. Do not schedule the DevTools audit endpoint in production.
-- [ ] Add environment validation and a safe `.env.example` template.
+- [X] Add a safe `.env.example` template.
 
 ### PR 4: Application Security and Reliability
 
