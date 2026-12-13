@@ -1,227 +1,236 @@
 # Bookstore Codebase Analysis
 
-**Audit date:** December 1, 2026
-**Repository:** `ArturN31/bookstore`
-**Audited checkout:** `master` at `bf2e178` with current development-tools changes
-**Scope:** Checked-out application source, tests, SQL migrations, configuration, workflow files, and existing Lighthouse reports. Local environment files and credential values were not inspected or included.
-**Verification performed:** `npm run test`, `npm run lint`, and `npm run build`.
+**Audit date:** December 13, 2026  
+**Scope:** Current workspace source, tests, SQL migrations, GitHub Actions workflows, deployment configuration, and the production-verification evidence recorded in `README.md`. This is a static engineering assessment plus the local lint/build/test evidence stated below; it is not a penetration test, WCAG conformance audit, load test, or certification of every production integration.
 
 ## Executive Assessment
 
-This is a substantial full-stack bookstore prototype built with Next.js App Router, React, TypeScript, Supabase/PostgreSQL, and Stripe. It implements catalog discovery, account and profile flows, reviews, cart and wishlist functionality, public/private sharing, card checkout, order views, development tooling, and selected database-backed privacy/security controls. Domain code is generally separated into schemas, actions, services, repositories, and mappers.
+The repository is a feature-rich Next.js bookstore prototype with a coherent server-first application shape. It includes a real catalog and account experience, authenticated cart and wishlist operations, a Stripe PaymentIntent checkout, webhook-driven order state transitions, database-enforced discount reservations, and a daily production reconciliation job. Its most important strengths are the use of server-owned checkout data, action-level identity checks, PostgreSQL transaction/RLS boundaries, idempotent webhook processing, broad component/domain tests, and CI workflows that now exercise lint, build, migrations, and local-database integrations.
 
-The audited checkout passes the current configured verification: **254 Jest suites, 1,957 tests, and one snapshot passed; configured statement, branch, function, and line coverage each report 100%; ESLint passed; and the Next.js production build completed its TypeScript verification and route generation.** The standard Jest run does not execute the opt-in local Supabase integration suites. These results do not prove deployed database policies, Stripe delivery/retry behavior, end-to-end customer journeys, or production operations. The reported coverage applies only to Jest's configured collection.
+The application is not yet a low-risk general-purpose retail service. Commerce crosses the Supabase/PostgreSQL and Stripe transaction boundary and still depends on daily reconciliation for selected failures. Reconciliation is bounded to 50 records per category per run and Vercel does not retry failed Cron invocations. There is no configured automated alerting, browser end-to-end suite, comprehensive accessibility audit, or full production operational runbook. The checked-in CSP still permits `'unsafe-inline'` and `'unsafe-eval'`; rate limiting and audit metadata trust Vercel's `x-real-ip`; and the generic security-audit logger uses best-effort asynchronous delivery rather than the development console's durable outbox.
 
-**Assessment:** strong prototype-level breadth, clear domain boundaries in several areas, and broad mocked unit/component tests. The repository is a personal project, not an operated retail service. Reconciliation now checks deletion errors before replaying unmatched webhook events and reports failures in its response summary. The checkout and order-detail pages direct unauthenticated customers to the actual sign-in route and preserve the requested order destination. The development console is intended for local seed/reset/data-generation workflows, is restricted to development mode, and uses service-role access; it must target the intended development database. Any future production commerce deployment would also require verifying migrations, RLS policies, edge-proxy configuration, and external integrations.
+### Executive priorities
+
+1. **Operational resilience:** Add an actionable alert path for reconciliation failures and measure backlog/oldest-record age. Consider shorter reconciliation intervals or a queue/event-driven recovery path if order volume grows.
+2. **Security hardening:** Evaluate a nonce/hash CSP compatible with Next.js, MUI, hCaptcha, and Stripe; keep service-role client imports server-only; runtime-validate RPC and third-party payloads; and document/monitor the trusted proxy assumption.
+3. **Customer-flow confidence:** Add browser-level checkout/auth/privacy tests against isolated test services and define a repeatable test-mode webhook runbook. Do not treat unit mocks as proof of production delivery.
+4. **Accessibility and performance:** Complete keyboard/screen-reader review, add automated accessibility checks on representative flows, and refresh comparable Lighthouse measurements.
+5. **Maintainability:** Reduce casts around generated Supabase/RPC types and make retries, audit-delivery guarantees, and cross-system recovery states explicit.
 
 ## 1. Architecture and Features
 
 ### Current design
 
-- **Web application:** [app/](app/) uses Next.js App Router route segments, server-rendered pages, Server Actions, and route handlers. The current production build includes catalog, checkout, order, profile, review, wishlist, development-tool, Stripe webhook, and reconciliation routes.
-- **Shared presentation:** [components/](components/) contains shared layout, catalog, cart, form, filtering, and interaction components. Route-specific composition generally remains close to its route.
-- **Domain/data layer:** [data/](data/) groups authentication, books, cart, checkout, and user operations. Schemas and actions feed services, repositories, and mappers.
-- **Client state:** [providers/](providers/) composes catalog/filtering, user, cart, and notification state. Cart and user domains use reducers and separate state/action contexts.
-- **Database boundary:** [utils/db/server.ts](utils/db/server.ts) and [utils/db/client.ts](utils/db/client.ts) create SSR-aware and browser Supabase clients. [utils/db/admin.ts](utils/db/admin.ts) exposes service-role access and therefore requires strict server-only use.
-- **Persistence and policy source:** five versioned files exist in [supabase/migrations/](supabase/migrations/), including the captured schema/RPC definitions, public privacy changes, service-role-only commerce RPC permissions, and atomic checkout discount redemption. The presence of source migrations does not prove that a deployed database has applied them or that it matches the checked-in baseline.
-- **External services:** Supabase Auth, PostgreSQL, and Realtime support identity and persistence. Stripe PaymentIntents and signed webhooks support card payments. Upstash Redis provides shared rate-limit storage.
+The application uses the Next.js App Router and React Server Components for route-level reads, with client components for interactive behavior. `app/` owns route composition and API handlers; `components/` contains reusable interface elements; `data/` contains schemas, actions, services, repositories, and mappers; `providers/` and `hooks/` own browser state and interaction behavior; `utils/` centralizes database clients, error handling, rate limiting, network metadata, security logging, and seed operations.
+
+The root layout composes a shared shell through `components/layout/RootLayoutContent.tsx` and `components/layout/SessionProviderWrapper.tsx`. `providers/Providers.tsx` installs filtering, sorting, user, cart, consent, notification, and analytics providers. The app supports catalog discovery, filtering/search, book detail and related books, reviews, Supabase email/password auth, profile/onboarding/privacy controls, cart, wishlists and bearer-link sharing, order history/cancellation, and checkout.
+
+Checkout is comparatively well separated. `data/checkout/CheckoutAction.ts` is the action boundary; `data/checkout/services/CheckoutService.ts` and `CheckoutServiceUtils.ts` orchestrate server-side reads and payment/order recovery; repository modules own Supabase access; `CheckoutStripeServer.ts` owns Stripe server operations; `/api/webhooks/stripe` verifies Stripe signatures and invokes `handle_stripe_webhook_transaction`; and `/api/cron/reconcile` recovers stale orders and unmatched webhook events. Database migrations provide transactional order/payment changes and discount reservation logic.
 
 ### Strengths
 
-1. Route/UI, domain orchestration, persistence access, and mapping have recognizable boundaries.
-2. Catalog content is server-rendered, with interactive client components limited to workflows that need browser state.
-3. Zod schemas and generated database types improve consistency at several boundaries.
-4. Checkout derives line items from the authenticated user's server-side cart and obtains authoritative product data on the server.
-5. Database RPCs provide transaction boundaries for order creation and Stripe event handling; migration 20261021160000 restricts the commerce RPCs to the service role.
-6. Privacy behavior is represented in SQL, application routes, and opt-in local integration tests rather than only in UI conditions.
+- Server components load important route data without making every route a client-rendered application.
+- Checkout derives its items from the authenticated user's persisted cart, reloads current book prices/stock on the server, and uses a database RPC for order creation. Client-supplied prices are not authoritative.
+- Stripe's signature-verified webhook and database RPC separate external event verification from atomic order-state updates. Event IDs support idempotency/replay, and migrations address retryable payment failures, duplicate sales-count updates, unmatched events, and discount limits.
+- The data layer has recognizable action/service/repository/mapper boundaries. Zod schemas are used at multiple mutation boundaries.
+- SQL migrations are checked in and CI starts local Supabase and resets the database to prove they apply cleanly.
+- Development seed/reset tools are restricted to development mode, validate an exact configured Supabase origin for destructive operations, and have dedicated integration coverage.
+- `README.md` documents the completed deployment-readiness work, including production migration/RLS checks and a confirmed unattended Cron invocation.
 
 ### Bottlenecks and recommendations
 
-- **Distributed commerce state:** Supabase and Stripe cannot participate in one ACID transaction. Define and test explicit order/payment states, idempotent transitions, compensation, and operator recovery paths.
-- **Migration operations:** apply the committed migrations to a disposable database in CI and verify production migration history before rollout. Add explicit rollback/forward-fix guidance for schema changes.
-- **Development tools:** the local seed/reset console is purpose-built for maintaining project data and can make destructive service-role writes. The page/actions are development-only, and all data-changing actions require `DEV_TOOLS_ALLOWED_SUPABASE_URL` to match the configured Supabase API origin. Additive generators use bounded planning, exact-count preflight, natural-key collision checks, one write-limiter check per command, and compensation where a multi-table write fails. The DevTools action, audit-outbox, repository, and component code is covered by the configured Jest collection at 100% statements, branches, functions, and lines. Keep the development server private and set the allowlist only to the intended development database.
-- **Route/action scope:** some domain modules coordinate several operations. Keep the public action boundary narrow and put business rules into small, testable service functions.
+- The architectural layers are conventions rather than enforced module boundaries. Some service/helper modules combine orchestration, querying, and recovery; checkout helper size is the clearest example. Keep extraction behavior-driven and avoid splitting already coherent flows merely for symmetry.
+- `database.types.ts` provides compile-time schemas but does not validate JSON returned by RPCs or third-party services. Several call sites cast through `unknown`, including checkout/order RPCs and route-loaded relational results. Define typed RPC result contracts and parse data at untrusted boundaries.
+- The root HTML metadata in `app/layout.tsx` remains generic (`Next.js` / `Generated by Next.js`), which is inconsistent with the application branding and weakens document metadata/SEO.
+- The checked-in `next.config.ts` permits remote images only from `placehold.co`. Confirm that this exactly matches real catalog image hosting; otherwise images may bypass optimization or fail to load when switched to `next/image`.
+- Public and account routes mix server-rendered information with client interactivity as intended, but current data-cache/revalidation policy and query budgets are not documented. Record cache policy explicitly before introducing caching for user-specific data.
+- The project is a monolithic web application; no explicit boundary exists for admin operations, background work, or service-level independent scaling. This is acceptable at current scope, but operational load should determine if extraction is warranted.
 
 ## 2. State Management and Server Actions
 
 ### Data flow
 
-[components/layout/SessionProviderWrapper.tsx](components/layout/SessionProviderWrapper.tsx) loads session-linked state and seeds [providers/Providers.tsx](providers/Providers.tsx). User and cart reducers centralize client-side transitions; Realtime listeners refresh state from Supabase. Search/filter inputs and other transient UI state remain local to hooks or components. Persistent mutations generally pass through Server Actions into domain services and repositories.
+Route-level server reads pass initial account/cart data through `SessionProviderWrapper` into `providers/Providers.tsx`. Browser providers hold interactive state. User and cart state use reducers (`providers/user/UserReducer.ts`, `providers/cart/CartReducer.ts`) and separate state/action contexts to limit consumer updates. Supabase Realtime listeners refresh state after database changes. UI mutations call `'use server'` actions in `data/`; actions generally authenticate, validate, rate-limit, call domain services/repositories, and revalidate affected paths.
 
-For checkout, [data/checkout/CheckoutAction.ts](data/checkout/CheckoutAction.ts) validates the server payload, applies IP and user rate limits, resolves the current user, and fetches that user's cart from the server. [data/checkout/services/CheckoutService.ts](data/checkout/services/CheckoutService.ts) orchestrates the workflow; [data/checkout/services/CheckoutServiceUtils.ts](data/checkout/services/CheckoutServiceUtils.ts) separates product/discount loading, total calculation, order persistence, and PaymentIntent recovery. The order transaction RPC reloads/validates database data and reserves discount usage through the new trigger. These controls prevent client-supplied item IDs, prices, or quantities from being the source of truth.
+The route proxy in `proxy.ts` uses `utils/db/middleware.ts` to refresh Supabase session cookies and redirect unauthenticated requests on selected account/checkout paths. It is not the authorization boundary: exported server actions and data queries must continue to verify the current user and row ownership independently.
 
 ### Strengths
 
-- Server-seeded user/cart state reduces avoidable hydration flashes.
-- Reducers make complex cart and user state transitions testable.
-- The checkout action derives the actor from the server-side session and reads that actor's cart.
-- Sensitive order reads include ownership checks; public data routes have specific visibility behavior.
-- Rate limits are backed by Upstash Redis and configured to fail closed on protected paths.
+- Authenticated initial state is server-seeded, reducing client hydration flashes.
+- Reducer-based transitions make cart/user state changes inspectable and testable.
+- Separate state and action contexts can avoid broad component subscriptions.
+- Server actions usually validate inputs and resolve the actor from Supabase auth rather than trusting a client-supplied identity. Examples include `data/orders/OrderCancelAction.ts`, `data/books/reviews/ReviewAction.ts`, `data/user/profile/PrivacySettingsAction.ts`, and `data/user/wishlist/sharing/WishlistShareAction.ts`.
+- Rate-limit checks can apply both IP and authenticated-user identifiers, and use fail-closed behavior for sensitive mutations.
+- Checkout has a purpose-built recovery path for an ambiguous database result after PaymentIntent creation.
 
 ### Findings and recommendations
 
-1. **Discount enforcement is now transactional but deployment must be verified.** Migration `20261022130000_enforce_checkout_discount_redemptions.sql` adds a `BEFORE INSERT` trigger on `order_discounts` that locks and validates the discount and order, enforces active status, activation dates, minimum subtotal, global usage limits, and per-user usage limits, then increments usage as part of the order transaction. Reservations are released when a pending order fails or is cancelled. A dedicated local Supabase integration suite covers rejection boundaries and concurrent reservation. Apply and run this migration in each environment; do not infer deployment state from the checked-in file.
-2. **Server Actions are public mutation endpoints.** `proxy.ts` and page redirects provide useful session handling but are not authorization boundaries for exported actions. Authenticate and authorize inside every action, validate every argument at runtime, and ensure service-role clients are never driven by an unauthenticated caller.
-4. **Realtime refreshes can amplify reads.** Coalesce bursts and measure subscription count/query volume before scaling; avoid replacing authoritative database reads with unvalidated client state.
-5. **External payment orchestration needs stronger state semantics.** An order RPC and PaymentIntent call are separate systems. Test retry, timeout, and partial-failure windows and make cleanup/reconciliation observable rather than assuming both sides commit together.
+- Realtime updates and optimistic/client reducer changes can race with server revalidation or with one another. Add explicit event coalescing and stale-response protection if production traffic shows duplicate reads or visual regressions.
+- Provider composition is broad and global. Keep feature state scoped when possible; avoid expanding the root provider tree for unrelated features.
+- `utils/network/retry.ts` retries by matching a few substrings in error messages, uses deterministic exponential delays without jitter, and does not classify HTTP status/operation idempotency. Replace this with a small explicit retry policy for known transient, safe-to-repeat operations; do not retry mutations without a database/Stripe idempotency guarantee.
+- The `proxy.ts` matcher protects only a subset of private routes. This is acceptable only because pages/actions perform their own authorization. Keep authorization checks adjacent to each privileged operation and test direct Server Action invocation, not only page redirects.
+- Some mutation actions return sanitized error strings to clients, while others log and return generic errors. Standardize a typed result/error model that preserves request-safe client messages and useful structured server diagnostics without exposing database internals.
+- Consent persistence in `providers/ConsentProvider.tsx` updates local browser state and issues a background Server Action whose rejection is ignored. This avoids disrupting the UI, but makes synchronization failures invisible. Make the cookie the explicit local source of truth and expose/log remote preference persistence failure if account synchronization is required.
 
 ## 3. Utility and Reusability
 
 ### Existing practices
 
-- Shared validation schemas, error sanitization, Supabase client factories, rate-limit helpers, retry utilities, IP extraction, and security-audit logging live under [utils/](utils/) or domain schema modules.
-- Supabase row-to-domain mapping and repositories help keep database-specific shapes out of some UI components.
-- Generated declarations in [database.types.ts](database.types.ts) provide table and RPC typing, while Zod is used for runtime validation in several forms and actions.
+- `utils/db/safeSupabaseQuery.ts` converts Supabase query errors and thrown failures into a discriminated result and sanitizes messages.
+- `utils/network/rateLimiter.ts` builds lazy Upstash-backed sliding-window limiters, hashes identifiers before sending them to Redis, and supports multiple identifiers.
+- `utils/network/getAppClientIp.ts` accepts only a syntactically valid `x-real-ip` value; application rate-limited paths fail in production if it is absent.
+- `utils/security/securityAuditLogger.ts` redacts sensitive metadata keys and records IP/user-agent/timestamp context.
+- `utils/security/devToolsAuditOutbox.ts` implements a separate durable outbox for development-console audit events.
+- Zod schemas in `data/schemas/` are shared across input validation boundaries.
 
 ### Risks and recommendations
 
-- A TypeScript database type is not runtime validation. Parse RPC responses and external-service payloads before using them as trusted domain values.
-- Review retry helpers so they retry only known transient errors and idempotent operations. Retrying arbitrary writes can duplicate effects.
-- Keep error handling explicit: preserve useful operational context in server logs while returning sanitized messages to clients. Avoid treating ignored Supabase errors as successful work.
-- Avoid duplicating authorization or discount rules across preview, checkout, webhook, and reconciliation code. Put shared policy in a transaction/service contract that can be tested once at its authoritative boundary.
-- Keep service-role client construction centralized and server-only; do not import admin helpers into client-reachable modules.
+- `safeSupabaseQuery` is useful for query error normalization but can obscure the distinction between absent data and a query that is expected to return no row; use explicit optional-result types where `null` is valid.
+- Generated types are sometimes bypassed with `as unknown as` (for example `data/checkout/services/CheckoutServiceUtils.ts`, `data/orders/OrderCancelAction.ts`, and user/cart repositories). Prefer generated database function definitions or narrow runtime parsers over unchecked assertions.
+- `withRetry` identifies transient failures by text rather than typed errors/status codes. It does not add jitter, cancellation, or telemetry. Keep this helper narrow and configure retries per operation.
+- Generic security events and the development-tools outbox have different durability contracts. `recordSecurityAuditLog` schedules best-effort delivery through `next/server.after` when available and otherwise starts asynchronous delivery; it can log a failure but does not persist-and-retry every failed event. Do not describe the DevTools outbox as durable delivery for all application audit events.
+- `sanitizeMetadata` redacts keys by substring and recursively handles nested objects; review its handling of arrays and values with potentially sensitive fields as the audit schema evolves.
+- `getAppClientIp` trusts the platform-provided `x-real-ip` header under a Vercel deployment assumption. Continue to prevent direct-origin access and re-evaluate the trusted-header contract before introducing another proxy/CDN.
 
 ## 4. Testing Strategy
 
 ### Current evidence
 
-The standard Jest suite contains app, component, data, hook, provider, and utility tests, with framework and service mocks in [__mocks__/](__mocks__/). [jest.config.ts](jest.config.ts) collects coverage for a configured source set and excludes the opt-in integration directory. The latest run on November 20, 2026 completed with:
+The project uses Jest 30, jsdom, and React Testing Library. `__tests__/` contains app/route, component, data/action/service/repository/schema, provider/reducer, hook, and utility tests. `jest.config.ts` excludes `__tests__/integration/` from the default suite and configures V8 coverage collection only for selected source paths. Configured global minimums are 99% branches, 95% functions, and 90% statements/lines; they are thresholds, not a guarantee of application-wide coverage.
 
-| Check | Result |
-| --- | --- |
-| Jest suites | 254 passed / 254 total |
-| Jest tests | 1,957 passed / 1,957 total |
-| Snapshots | 1 passed / 1 total |
-| Statements / branches / functions / lines | 100% each in the configured collection |
-| ESLint | Passed |
-| Production build | Passed; TypeScript verification and route generation completed |
+Eleven opt-in database integration suites exercise user-owned-write RLS, privacy settings, RPC grants, discount redemption, checkout/webhook recovery, and generated development data. They validate that the configured URL is a local loopback Supabase API and clean up test fixtures. GitHub Actions has separate pull-request workflows for Jest, ESLint, production build, migration reset, and local Supabase integration suites. Integration CI covers ownership RLS, privacy, RPC permissions, discount redemption, checkout/webhook recovery, and DevTools generators.
 
-Opt-in database suites are configured by [jest.integration.config.js](jest.integration.config.js), with commands for privacy behavior, commerce-RPC permissions, and discount-redemption behavior. On October 26, 2026, all three suites passed against local Supabase: 4 privacy tests, 2 RPC-permission tests, and 4 discount-redemption tests. `supabase migration list --local` also showed all five checked-in migrations applied locally. This does not verify deployed database migration state or policies. There is no evidence here of a live Stripe integration test or full browser E2E test suite.
+Recent verification recorded for this audit: `npm run lint` passed and `npm run build` passed with TypeScript and route generation. The December 13 full Jest run (`npm test -- --runInBand`) did not complete: it remained active for more than 14 minutes and was stopped without a test or coverage summary. It emitted repeated `TypeError: (0, _headers.headers) is not a function` diagnostics when the filtering provider called `getAppClientIp` under JSDOM. Isolate that test-boundary issue and rerun the suite before claiming a current full-suite pass or coverage percentage. The last completed full-run counts in README are historical (November 20, 2026).
 
 ### Strengths
 
-- High unit/component coverage within the declared Jest collection.
-- The existing test structure covers data services, reducer transitions, validation, and selected security behavior.
-- Privacy and RPC permission tests are designed to run against a local Supabase instance without broad fixture seeding.
+- Business logic and UI components have broad unit/component coverage, and the database-sensitive boundaries have opt-in integration suites.
+- CI validates migration application from a local database reset instead of trusting SQL review alone.
+- Integration helper URL checks prevent accidental execution against a remote Supabase host.
+- Focused tests cover security-sensitive paths including row ownership, privacy visibility, RPC permissions, webhook replay, and discount concurrency.
+- Build and lint are independent PR workflows, so type/build regressions and lint regressions fail separately from unit tests.
 
 ### Gaps and recommendations
 
-1. Run the new database integration suite for concurrent discount redemption, active/date/minimum checks, per-user/global limits, and reservation release against a local Supabase stack.
-2. Test Stripe webhook duplicate, out-of-order, transient database failure, and reconciliation cases against local database functions.
-3. Add browser E2E coverage for signup/sign-in return flow, checkout success/failure/cancellation, order ownership, profile privacy, and wishlist token revocation.
-4. Extend CI beyond Jest to include lint, production build/type checking, migration application, privacy/RPC/discount integration tests, and selected E2E checks.
-5. Treat 100% configured coverage as a useful regression signal, not evidence that excluded routes, CSS, infrastructure, external services, or production configuration are correct.
-6. Avoid asserting live service behavior based on mocked Supabase/Stripe responses.
+- No full browser E2E suite is configured. Add a small Playwright suite for sign-in/onboarding, catalog-to-cart, test-mode checkout, order viewing/cancellation, consent, and privacy sharing.
+- Mocks dominate unit-level Supabase/Stripe interactions. Keep contract-level tests for error/status mapping and add provider-backed test-mode scenarios for the highest-risk commerce flow.
+- The configured coverage scope omits integration tests and much of `utils/`; do not present its percentages as total codebase coverage. Publish the exact include/exclude policy next to every reported percentage.
+- Jest setup currently produces `TypeError: (0, _headers.headers) is not a function` diagnostics when the filtering provider reaches `getAppClientIp` in some JSDOM tests. The provider catches the failed request, so this is a test boundary/mock issue rather than proof of a production request failure; mock Server Actions/network context explicitly and eliminate noisy console errors.
+- CI uses Node.js 25. Keep local Node/npm versions aligned with the lockfile and CI; consider pinning the supported engine in `package.json` and/or `.nvmrc` for contributors.
+- No automated axe suite or accessibility CI check is configured. Add tests only to representative, high-value journeys and retain manual keyboard/screen-reader verification.
 
 ## 5. Security
 
 ### Existing controls
 
-- Supabase SSR/browser/admin clients are separated.
-- Checkout performs runtime payload validation and uses the authenticated user's cart.
-- Order pages perform ownership checks; the Stripe webhook validates the signature before processing events.
-- The webhook transaction records event IDs and makes payment/order state changes idempotent in the database function.
-- Public profile/review/wishlist behavior is covered by privacy-oriented SQL and integration-test code.
-- Upstash sliding-window rate limiting is shared across application instances and fails closed for sensitive operations.
-- [next.config.ts](next.config.ts) configures response security headers, including CSP, HSTS, frame/content-type protections, referrer policy, and permissions policy.
+- Supabase SSR/browser/admin clients are separated. `utils/db/admin.ts` provides a service-role client that bypasses RLS; it must remain on server-only execution paths and never be serialized to the client.
+- Most sensitive actions resolve the authenticated user with `supabase.auth.getUser()` and use that identity in predicates or domain checks.
+- `proxy.ts` redirects unauthenticated users on selected private pages, while action-level authorization supplies the necessary independent boundary.
+- `20261208162500_enforce_authenticated_row_ownership.sql` adds owner-constrained insert policies for `users`, `shopping_carts`, `shopping_cart_items`, `book_reviews`, and `wishlist`. Production application and read-only catalog verification are documented in README; the local RLS integration suite tests both allowed and denied writes.
+- `20261021160000_restrict_commerce_rpc_execution.sql` restricts order/webhook transaction RPCs to service role. Other migrations enforce privacy controls, discount reservation, webhook replay, order-state transitions, and dev-tools write boundaries.
+- Stripe webhook processing validates the `stripe-signature` against `STRIPE_WEBHOOK_SECRET` before it invokes the database RPC.
+- `next.config.ts` sets HSTS, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, and a CSP. It disables the powered-by header and enables compression.
+- `utils/network/rateLimiter.ts` uses shared Upstash Redis limits and fails closed by default when its security dependency is unavailable.
+- `/dev-tools` and its exported actions have development-mode guards; destructive writes also require an exact configured Supabase-origin match.
+- Cron handlers require `Authorization: Bearer <CRON_SECRET>`.
 
 ### High-priority findings
 
-1. **Development seed/reset operations are destructive by design.** The `/dev-tools` page and its exported actions are restricted to `NODE_ENV=development`. The tools use service-role privileges for this personal project's data generation and reset workflows; keep the development server private and verify that its credentials target the intended development database. The generator roadmap is complete, including bounded capacity planning, exact counts, collision-aware preflight, staged failure reporting, integration coverage, and the database URL allowlist.
-2. **Trusted proxy configuration is security-sensitive.** [utils/network/getAppClientIp.ts](utils/network/getAppClientIp.ts) reads edge-provided client-IP headers. Any deployment must ensure requests reach the app only through a trusted proxy that overwrites those headers; otherwise IP-based limits can be spoofed.
-3. **CSP has permissive script directives.** The current policy includes `'unsafe-inline'` and `'unsafe-eval'`. Evaluate nonces/hashes compatible with Next.js, MUI, and Stripe; do not remove required behavior without browser verification.
-4. **Migration application is unverified.** The repository contains privacy, commerce-RPC permission, and checkout-discount migrations, but deployment history and actual live RLS/grants were not inspected. Confirm the migration state and test least-privilege access against a disposable project before any production use.
+1. **CSP allows inline/eval execution.** `next.config.ts` includes `'unsafe-inline'` and `'unsafe-eval'` in `script-src`, plus inline styles. This reduces CSP's ability to mitigate script injection. Assess Next.js nonce support and compatibility with MUI, hCaptcha, Stripe, and Vercel Analytics; introduce a tested nonce/hash policy rather than removing directives blindly.
+2. **Trusted client IP is platform-specific.** `getAppClientIp.ts` reads only a valid `x-real-ip`. This is reasonable for the documented Vercel deployment and the user confirmed the generated `vercel.app` hostname is the only production host. It is not a generic trust chain: do not permit direct-origin access or switch proxy/CDN without revalidating header overwrite behavior.
+3. **Generic security audit delivery is best effort.** `securityAuditLogger.ts` may defer the database insert with `after()` or start it asynchronously. Failures are logged but not durably retried. The DevTools-specific outbox is a separate development-only mechanism; it is not a general audit-delivery guarantee. Decide whether production security events require a durable queue and alerting.
+4. **Service-role capability is broad.** Admin clients bypass RLS. Keep imports server-only, minimize call sites, and review each new admin query for actor authorization and target validation. Do not rely on page-level guards for Server Actions.
+5. **Runtime payload checks are inconsistent.** Several RPC/relational results use casts without runtime parsing. Database types do not guarantee runtime shape after schema drift or JSON RPC changes.
+6. **Reconciliation has a bounded and unalerted recovery window.** `/api/cron/reconcile` processes at most 50 stale pending orders and 50 unmatched events per run. It is scheduled daily at 03:17 UTC; confirmed scheduled execution proves invocation, not completeness under backlog. Vercel Cron does not retry failed invocations and automated alerts were explicitly deferred. Add alerting and backlog/age metrics before relying on this for a higher-volume business.
+7. **Development and production surfaces must remain distinct.** DevTools uses service-role access and can reset data. Runtime guards and exact origin checks reduce risk but do not protect against misconfiguration of the intended database URL; keep the local/development project disposable and confirm the configured target before destructive actions.
 
 ### Privacy model and data exposure
 
-The current implementation has separate profile, review, and wishlist visibility controls. Profile privacy does not automatically hide a review or a username-addressable wishlist when that section is independently public; the public profile page displays sections only when both the profile and section permit display. Public profile data includes username and, when public, join month/year. Public reviews include review/book identifiers, username, rating, text, timestamps, and book title/author. Public wishlist entries include username and book identifiers and catalog display fields such as title, author, price, image URL, and description. Private contact details, address, date of birth, phone, and the wishlist share token should not be exposed by these views.
-
-A private wishlist token is a bearer secret: anyone who possesses the current token can view the shared list. Token rotation/revocation and public/private transitions must remain tested. No social feed or community messaging is currently implemented; additional community features should wait until this data-exposure contract is documented, reviewed, and tested.
+Profile, review, and wishlist visibility are distinct user preferences. Username-addressed public routes may reveal enabled fields even if the profile itself is private. A private wishlist token is a bearer credential: anyone possessing the active token can access the shared wishlist until it is rotated/revoked. Address, phone, date of birth, and other private profile data must not be included in public view models. Preserve this exposure contract at both route and SQL/RLS/RPC boundaries; do not infer privacy from UI hiding alone.
 
 ### Additional security recommendations
 
-- Secure every Server Action independently of route visibility and keep privileged actions out of untrusted environments.
-- Validate authorization at the data boundary as well as the UI; test anon, authenticated owner, authenticated non-owner, and service-role behavior.
-- Use sanitized client errors with structured, monitored server-side diagnostics and durable audit delivery for security-relevant events.
-- Add startup validation for required configuration and ensure service-role, Stripe secret, Redis, and cron secrets are server-only.
-- Conduct dependency, secret, and deployment-configuration checks as part of CI/release.
+- Add a documented production secret inventory, rotation procedure, and pre-deploy validation without checking real secrets into the repository.
+- Add dependency/security scanning and secret scanning to CI. `npm run secure-check` exists, but it is not one of the checked-in pull-request workflows.
+- Add structured correlation IDs to checkout, webhook, and reconciliation events while avoiding sensitive payment/profile data in logs.
+- Test unauthorized direct action calls, foreign-row access, stale/replayed webhook events, and invalid cron authorization at route/action boundaries.
+- Confirm production Supabase migration versions and relevant policies/grants after future releases; local integration success alone is not evidence that production is aligned.
 
 ## 6. Usability and Accessibility
 
 ### Strengths
 
-- Shared responsive components, breadcrumbs, loading skeletons, empty/error states, and form feedback support common journeys.
-- Search suggestions support keyboard navigation, bounded results, debouncing, and cancellation of obsolete requests.
-- Account, review, cart, and wishlist interactions provide visible pending/result feedback.
-- Existing Lighthouse JSON artifacts record accessibility scores of 90 for both desktop and mobile, alongside mobile performance 71 and desktop performance 99.
+- The interface has a shared layout, route-level loading/skeleton states, explicit empty/error states, form validation feedback, and responsive styling.
+- Search supports bounded suggestions and keyboard interaction.
+- Checkout divides shipping, payment, discount, and order-summary concerns into distinct components.
+- DevTools received focused keyboard, naming, live-region, reduced-motion, contrast, and narrow-screen work. README records manual checks at 320, 375, 768, and 1280 CSS pixels and the corresponding fixes. This is useful focused evidence, not a whole-application accessibility audit.
 
 ### Gaps and recommendations
 
-- Lighthouse files are checked-in snapshots and were not regenerated during this audit. They do not certify WCAG conformance.
-- DevTools accessibility and mobile findings have been addressed and focused tests/browser viewport checks pass. No automated axe suite or documented complete application-wide keyboard/screen-reader audit is configured.
-- Audit accessible names and live announcements for icon controls, async search, cart/wishlist updates, form errors, and payment outcomes.
-- Verify modal/drawer focus trapping and restoration, visible focus, heading hierarchy, contrast, reduced-motion behavior, zoom/reflow, and screen-reader use across checkout and account flows.
-- Investigate the existing mobile performance score using fresh production-build measurements before optimizing by assumption.
+- No complete WCAG 2.2 AA audit, axe CI suite, or complete screen-reader/browser matrix is recorded. Run keyboard-only and assistive-technology reviews on the critical journeys.
+- Check accessible names and state for icon-only controls, modals/drawers, cart and wishlist actions, form errors, async status, and search results. Verify focus return/containment and visible focus.
+- Validate contrast, text zoom, 320px reflow, touch-target size, reduced motion, and checkout error recovery across the whole storefront rather than only DevTools.
+- The checked-in Lighthouse artifacts are historical environment-sensitive snapshots (recorded scores include mobile performance 71 and accessibility 90); they are not current measurements or WCAG evidence. Regenerate reports against a production build on a repeatable environment.
+- Replace generic root metadata in `app/layout.tsx` with bookstore title/description and page-appropriate metadata.
+- Re-test consent-banner persistence and preference controls across signed-in/signed-out sessions. `ConsentProvider` suppresses remote preference-save rejection, so the UX should clearly define whether local browser persistence or account synchronization is authoritative.
 
 ## 7. Scalability and Maintainability
 
 ### Positive foundations
 
-- Server-rendered catalog access, domain modules, generated database types, and isolated reducers are useful foundations.
-- Shared Upstash Redis rate limits avoid process-local behavior across horizontally scaled instances.
-- The database transaction RPCs centralize order and webhook state changes more appropriately than scattered client writes.
-- The codebase has meaningful test seams and established formatting/lint/build tooling.
+- PostgreSQL transactions and RPCs keep order/payment transitions and discount reservations near the data they protect.
+- Rate limiting uses a shared Redis service rather than per-process memory.
+- Supabase RLS provides a database-level ownership boundary for user-owned data.
+- Checkout and webhook recovery use idempotency and reconciliation concepts instead of assuming distributed transactions.
+- The codebase has generated database types, schema validation, lint, build, unit, local integration, and migration workflows.
 
 ### Current constraints
 
-- Stripe and Supabase transitions require explicit idempotency and compensation because they cannot share a transaction.
-- The development seed/reset tools use service-role credentials; the development-only guard, explicit database URL allowlist, and private local server are important safeguards.
-- Realtime listeners can multiply reads if many events trigger uncoalesced refreshes.
-- The CI workflow currently runs Jest only; lint, build, database integration, and browser E2E are not gates.
-- DevTools structured lifecycle logging, low-cardinality console metrics, and durable audit delivery are implemented. Distributed tracing and automated alerts remain intentionally deferred for this personal, development-only tool.
-- Tax defaults to zero and shipping behavior is configured around UK postcode zones; business, tax, and fulfillment requirements need confirmation.
+- Daily reconciliation is bounded to 50 records of each type, while database backlog age and throughput are not represented in a documented operational dashboard. A backlog can outgrow the per-run batch size.
+- Realtime refreshes can cause read amplification as subscriptions/users scale. There is no recorded load test or query budget.
+- Stripe and Supabase cannot participate in one atomic transaction. Recovery logic reduces failure impact but requires observability, idempotency, and an operator response path.
+- Retry classification by string fragments can retry an operation whose failure category is unknown and does not add jitter under concurrent load.
+- `database.types.ts` plus unchecked casts allow schema/runtime drift to surface late rather than at a validated boundary.
+- There is no dedicated production administration/RBAC workflow; DevTools is explicitly development-only.
+- Automated dependency/security checks, browser E2E, full a11y checks, and operational alerting are not part of the current CI gates.
+- Lighthouse artifacts and coverage statistics are snapshots whose environment and file-selection scope must be stated when cited.
 
 ### Priority recommendations
 
-#### P0 — Before production customer commerce
+#### P0 — Before general customer commerce
 
-1. Keep `/dev-tools` and every exported action inaccessible outside development mode; run seed/reset actions only against the intended development database.
-2. Verify applied migrations, including atomic discount redemption, RLS policies, and service-role-only RPC grants before any production use.
-3. Confirm that any deployed trusted proxy protects client-IP headers and that cron authorization is configured.
+- Define supportable tax, shipping, refund/cancellation, inventory-reservation, and fulfillment behavior; test each against a disposable database and Stripe test account.
+- Configure and verify alerting for failed/partial reconciliation, webhook processing, and persistent audit-write failures. Track backlog count and oldest pending age.
+- Confirm the effective production origin/proxy path and enforce the single trusted-IP assumption at the platform boundary.
+- Harden CSP with a compatibility-tested nonce/hash design and keep service-role code inaccessible from client bundles.
+- Write and test an operator runbook for stuck orders, Stripe retries, webhook replay, Cron failure, database migration rollback/forward-fix, and the retained production test order.
 
 #### P1 — Delivery confidence and customer journeys
 
-1. Correct checkout sign-in redirect path and query parameter contract.
-2. Add end-to-end payment/order tests covering success, decline, cancellation, webhook retries, and reconciliation.
-3. Extend CI to run lint, build/type checks, migrations and targeted database tests.
-4. Verify tax, shipping, cancellation/refund, and order-status semantics with the business requirements.
-5. Add operational alerts for failed webhook processing, stale orders, reconciliation failures, and rate-limit service outages.
+- Add Playwright tests for authentication/onboarding, product discovery, cart, Stripe test-mode checkout, order details/cancellation, and privacy/sharing.
+- Add contract tests for RPC payloads and webhook/reconciliation responses. Runtime-parse external and JSON boundaries.
+- Add failure-mode tests for provider timeouts, missing trusted IP, Redis unavailable, webhook duplicates/out-of-order events, and reconciliation backlog.
+- Add automated axe checks and a manual keyboard/screen-reader assessment for critical flows.
+- Refresh Lighthouse reports using a repeatable production build and establish a mobile performance baseline.
 
 #### P2 — Maintainability and experience
 
-1. Add safe environment documentation/startup validation and a non-secret `.env.example`.
-2. Revisit distributed tracing and automated alerting if DevTools or commerce operations become always-on services.
-3. Complete WCAG-focused manual and automated audits.
-4. Measure performance and database query plans under representative traffic before adding caching or architectural complexity.
-5. Keep privacy rules explicit and tested before starting social/community features.
+- Replace generic metadata, document cache/revalidation policy, and track query/realtime read volume.
+- Replace string-matching retries with explicit transient error classification, bounded jitter, cancellation, and idempotency requirements.
+- Reduce unsafe type assertions through generated RPC types and runtime validators.
+- Pin/document supported Node/npm versions and add dependency/secret scanning to pull-request CI.
+- Revisit architecture boundaries only when measured query, deployment, or team ownership needs justify them.
 
 ## 8. Tooling and Setup
 
-- **Package manager:** npm with committed `package-lock.json`.
-- **Runtime/application:** Next.js 16 App Router, React 19, strict TypeScript, Tailwind CSS 4, Material UI.
-- **Validation:** Zod.
-- **Persistence:** Supabase/PostgreSQL, Supabase Auth/Realtime, checked-in migrations.
-- **Payments/rate limiting:** Stripe and Upstash Redis.
-- **Tests:** Jest 30, jsdom, React Testing Library, V8 coverage; separate opt-in Supabase integration configuration.
-- **Lint/build:** ESLint 9 and `next build` (includes TypeScript verification).
-- **CI:** GitHub Actions on pull requests to `master`, Node.js 25, `npm ci`, then Jest only.
-- **Local verification:** `npm run test`, `npm run lint`, and `npm run build` all passed on October 23, 2026 at commit `bf2e178`.
-- **Environment:** `.env` is present locally but was not read; there is no checked-in `.env.example`. Configure local secrets from the README instructions without committing them.
-- **Database integration:** `npm run test:db:privacy`, `npm run test:db:rpc-security`, and `npm run test:db:discount-redemption` require a local Supabase stack and loopback credentials. All three passed against local Supabase on October 26, 2026 (10 tests total). All five checked-in migrations are recorded as applied locally; deployed migration state was not inspected.
-- **Build routes:** the current build also includes `/api/cron/reconcile` in addition to the Stripe webhook and customer/storefront routes.
+The project is an npm-managed Next.js/TypeScript application. `package.json` defines `npm run dev`, `npm run build`, `npm run start`, `npm run lint`, `npm test`, `npm run test:watch`, local Supabase integration commands, Lighthouse scripts, and Supabase database utilities. Install from the committed lockfile with `npm ci`; copy the placeholder-only `.env.example` to `.env.local` and provide local/development service credentials. Never use production credentials for integration tests or seed/reset tools.
+
+Pull-request CI currently runs five workflow categories: Jest unit/component tests; ESLint; production build/type verification; local migration reset; and local Supabase integration suites. The migration workflow runs `supabase db reset`. Integration workflows start Supabase locally and execute ownership RLS, privacy, RPC permission, discount redemption, checkout/webhook recovery, and DevTools generator suites. These workflows are PR checks against `master`; they do not include a full browser E2E test or automated accessibility check.
+
+See `README.md` for current environment variable names, exact local setup steps, Supabase commands, production verification evidence, and operational limitations.
 
 ## 9. Conclusion
 
-The checked-out code has a broad bookstore feature set, useful domain separation, checked-in SQL migrations, a database-backed webhook idempotency path, atomic discount reservation, and a strong configured Jest suite. The local Jest, lint, and production-build checks pass with the current development-tools changes; the configured collection reports 100% statements, branches, functions, and lines. The coverage result is bounded to the configured collection, while opt-in database integration tests and live external service behavior remain separate evidence.
+The current codebase is a credible full-stack bookstore prototype with meaningful database- and payment-integrity work. Its architecture is understandable, the critical checkout path is server-owned, and CI has grown beyond unit tests to include lint, build, migration application, and local-database integration. PR 3 deployment-readiness work is complete and has production evidence; it should not be described as pending.
 
-The reconciliation path now stops replay when deletion of an unmatched webhook event fails and includes the failure in its summary. Checkout and order-detail unauthenticated redirects use the actual sign-in route and preserve the return destination. The dev console is a local personal-project tool, deliberately uses service-role access for seed/reset operations, and is restricted to development mode. If this application is ever operated as a real store, migration/RLS deployment state, edge proxy trust, cron secrets, payment recovery, tax/shipping behavior, and broader production controls require separate review.
+The main gap is now less about missing basic controls and more about operational assurance: alerting and backlog visibility for recovery jobs, auditable production event delivery, realistic browser-level customer-flow tests, complete accessibility review, and security hardening of CSP and runtime data boundaries. These are the highest-value next steps before positioning the application as a broadly operated production store.

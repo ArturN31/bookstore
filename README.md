@@ -10,29 +10,27 @@ This repository is an application project, not a claim that a fully operated ret
 
 ## Project Status
 
-**Status:** Feature-rich bookstore prototype; local tests, lint, and production build pass. Production commerce readiness remains conditional on the security, payment, database, and deployment work below.
-**Checkout recovery:** PR #145 is complete. Production migration history was aligned with the 13 migrations then present, and the same-PaymentIntent Stripe test-mode failure→retry→success flow was verified. PR 3's RLS verification found overly broad user-owned-row insert policies in production; a corrective migration and tests now pass locally but must be reviewed and deployed before those policies are considered verified. One paid test order remains in production; see [Checkout Boundary](#checkout-boundary) before repeating the test.
-**Audit snapshot:** November 20, 2026, local `master` at `bf2e178` with current uncommitted development-tools changes.
-**Automated verification:** 254 Jest suites, 1,957 tests, and one snapshot passed; configured coverage is 100% across statements, branches, functions, and lines; ESLint and the production build passed.
+**Status:** Feature-rich bookstore prototype with production deployment-readiness work verified. On December 13, 2026, ESLint and the Next.js production build/type check passed. The full Jest result for this documentation refresh is recorded in [Verification Snapshot](#verification-snapshot); local tests do not certify live payment or every production integration.
+**Checkout recovery:** PR #145 is complete. PR 3's ownership-policy migration, trusted client-IP configuration, production hostname, and scheduled reconciliation are verified and documented in [Deployment Readiness (PR 3)](#deployment-readiness-pr-3). Automated cron alerting was explicitly deferred for this personal project. One paid test order remains in production; see [Checkout Boundary](#checkout-boundary) before repeating the test.
+**Audit snapshot:** December 13, 2026. This documentation reflects the workspace and recorded production verification; no commit/branch identifier is asserted.
 
 ### Verification Snapshot
 
 | Check | Result |
 | :--- | :--- |
-| Jest suites | 254 passed / 254 total |
-| Jest tests | 1,957 passed / 1,957 total |
-| Snapshots | 1 passed / 1 total |
-| Statements / branches / functions / lines | 100% each in the configured Jest collection |
-| ESLint | Passed |
-| Production build | Passed; TypeScript verification and route generation completed |
-| Local Supabase integration suites | Passed on October 26, 2026: 10 tests across privacy, RPC permissions, and discount redemption |
-| Live Stripe / browser E2E verification | Not run as part of this audit |
+| Jest suites / tests / snapshots | December 13 full run did not complete; stopped after more than 14 minutes without a summary |
+| Coverage | `jest.config.ts` selects a subset of source paths and applies thresholds of 99% branches, 95% functions, and 90% statements/lines; this is not whole-repository coverage |
+| ESLint | Passed on December 13, 2026 |
+| Production build | Passed on December 13, 2026; TypeScript verification and route generation completed |
+| Pull-request CI | Separate workflows run Jest, ESLint, production build, local migration reset, and local Supabase integration suites |
+| Local Supabase integration | Ownership-RLS suite passed 2/2 during PR 3 verification; additional integration suites run in CI against local Supabase |
+| Live Stripe / browser E2E verification | Production Stripe test-mode failure→retry→success was verified as described below; no general browser E2E suite is configured |
 
-The coverage collection is defined in [jest.config.ts](jest.config.ts). It does not represent all deployment, infrastructure, excluded source, or external-service behavior. Unit/component tests primarily mock Supabase, Stripe, and framework boundaries; passing tests do not establish live payment or database correctness.
+The coverage collection is defined in [jest.config.ts](jest.config.ts). It does not represent all deployment, infrastructure, excluded source, or external-service behavior. Unit/component tests primarily mock Supabase, Stripe, and framework boundaries; passing tests do not establish live payment or database correctness. The December 13 full Jest run emitted repeated `TypeError: (0, _headers.headers) is not a function` diagnostics when the filtering provider called `getAppClientIp` in JSDOM. The run remained active for more than 14 minutes and was stopped without a final suite or coverage summary. This is a test-harness issue to isolate; do not report the run as passing or infer that the diagnostics establish a production request failure.
 
 ### Lighthouse Benchmark
 
-Checked-in report artifacts (`lighthouse-desktop.report.html` / `.json` and `lighthouse-mobile.report.html` / `.json`) record the following scores. They were not regenerated during the October 23, 2026 audit.
+Checked-in report artifacts (`lighthouse-desktop.report.html` / `.json` and `lighthouse-mobile.report.html` / `.json`) record the following historical scores. They were not regenerated during the December 13, 2026 audit and are not current performance or accessibility evidence.
 
 #### Desktop
 
@@ -103,12 +101,12 @@ Key implementation areas:
 - [providers/](providers/) — user/cart reducers and catalog/filter state.
 - [hooks/](hooks/) — search and interaction hooks.
 - [utils/](utils/) — Supabase clients, error/network helpers, rate limiting, audit logging, and seed utilities.
-- [supabase/migrations/](supabase/migrations/) — SQL migrations for schema/RPC definitions, privacy/RPC permission updates, atomic discount redemption, and checkout/webhook recovery. The current RLS correction migration is not yet deployed to production.
+- [supabase/migrations/](supabase/migrations/) — 14 SQL migrations for schema/RPC definitions, privacy and RPC permissions, atomic discount redemption, checkout/webhook recovery, DevTools safeguards, audit retention, and authenticated row ownership. Production deployment of the ownership correction is documented below.
 - [database.types.ts](database.types.ts) — generated TypeScript declarations; this file complements but does not replace executable SQL migrations.
 
 ### Backend and Database Configuration Caveat
 
-The repository contains migrations for the captured schema and subsequent privacy and commerce-RPC permission changes. Production migration history was checked on December 7, 2026 and matched all 13 migrations then present. A December 8, 2026 metadata check confirmed RLS is enabled on all 15 public tables and checked key policy definitions and RPC grants; it also found permissive ownership checks on several authenticated insert policies. Migration `20261208162500_enforce_authenticated_row_ownership.sql` corrects these locally and its behavior tests pass against local Supabase, but it has not been reviewed or applied to production. Do not treat production RLS write isolation as fully verified until that migration is deployed and rechecked.
+The repository contains 14 checked-in SQL migrations for the schema, privacy, commerce RPC permissions, discount reservation, checkout/webhook recovery, DevTools safeguards, audit retention, and authenticated row ownership. Production migration history was checked after PR 3 deployment and matched the checked-in migrations. On December 12, 2026, the ownership migration was applied to production; read-only catalog checks confirmed RLS is enabled on all 15 public tables and ownership predicates are present on the five corrected insert policies. The local ownership integration suite passed 2/2. See [Deployment Readiness (PR 3)](#deployment-readiness-pr-3) for the verification evidence and boundary between production metadata checks and disposable-database mutation tests.
 
 ## Implemented Features
 
@@ -163,9 +161,9 @@ Checkout at `/checkout` accepts shipping/address information, a discount selecti
 
 The current checkout supports cards only, so PaymentIntents disable redirect-based payment methods with `automatic_payment_methods.allow_redirects: 'never'`. If redirect-based methods are added later, the confirmation flow must provide a `return_url` and handle redirects.
 
-`/checkout/success`, `/user/orders`, and `/user/order/[orderId]` provide confirmation and order history/detail views. A cron reconciliation route handles stale pending orders and unmatched webhook events. Recovery coverage and the completed test-mode verification are recorded below; live-mode payments and broader production readiness remain unverified.
+`/checkout/success`, `/user/orders`, and `/user/order/[orderId]` provide confirmation and order history/detail views. A cron reconciliation route handles stale pending orders and unmatched webhook events. Recovery coverage and the completed test-mode verification are recorded below. Live-mode payment behavior, business tax/shipping requirements, and broad commercial operations are not certified by test-mode verification.
 
-**PR #145 checkout recovery completion (2026-12-07).** Local Supabase recovery integration tests passed; the 11 webhook-route Jest tests and 19 checkout-form hook tests passed. After merge, the seven pending production migrations were applied; a remote migration listing then confirmed all 13 checked-in versions matched. A production checkout in the UI's Stripe test mode failed with the insufficient-funds test card, remained retryable, and then succeeded when retried on the same PaymentIntent. The Stripe payment details showed both attempts, and the order page showed payment `PAID` with fulfillment `PENDING`. The Transactions list correctly showed only the PaymentIntent's final successful state. The production test order remains in the database with quantity one, and inventory reflects it; do not repeat this test or manually delete that order.
+**PR #145 checkout recovery completion (2026-12-07).** Local Supabase recovery integration tests passed; the 11 webhook-route Jest tests and 19 checkout-form hook tests passed. After merge, the seven then-pending production migrations were applied; a remote migration listing confirmed all 13 migration versions present at that time matched. The later ownership migration brought the checked-in total to 14 and was applied separately as part of PR 3. A production checkout in the UI's Stripe test mode failed with the insufficient-funds test card, remained retryable, and then succeeded when retried on the same PaymentIntent. The Stripe payment details showed both attempts, and the order page showed payment `PAID` with fulfillment `PENDING`. The Transactions list correctly showed only the PaymentIntent's final successful state. The production test order remains in the database with quantity one, and inventory reflects it; do not repeat this test or manually delete that order.
 
 Discount dates, active status, minimum spend, and global/per-user usage limits are revalidated atomically when the order transaction attaches a discount. Reservations are released when pending orders fail or are cancelled. A local Supabase integration suite covers date/minimum checks, usage release, and concurrent global limits; it must be run separately. Remaining limitations include card-only payment UI, zero default tax, and UK postcode-based shipping. See [Known Issues & Limitations](#known-issues--limitations).
 
@@ -280,7 +278,7 @@ Privacy controls are independent for the profile, reviews, and wishlist:
 - Private address, contact details, date of birth, phone number, and wishlist share token are not intended public fields.
 - A private wishlist share token is a bearer secret. Anyone holding the current token can view the shared list; rotating or revoking it must invalidate prior access.
 
-The profile RPC is restricted to `service_role` by migration; review visibility is enforced by RLS and privacy settings; wishlist access is constrained by public visibility or a matching share token. Verify the deployed migration state and access behavior before treating these rules as production guarantees. Social feeds, messaging, and other community features are not implemented and should not be added until this privacy/data-exposure contract is explicitly reviewed and tested.
+The profile RPC is restricted to `service_role` by migration; review visibility is enforced by RLS and privacy settings; wishlist access is constrained by public visibility or a matching share token. The production migration history and key RLS definitions were checked during PR 3 verification; re-verify route behavior and deployed policies after future privacy/schema changes. Social feeds, messaging, and other community features are not implemented and should not be added until this privacy/data-exposure contract is explicitly reviewed and tested.
 
 ### Input and Error Safety
 
@@ -293,10 +291,11 @@ Zod validation and shared Supabase error utilities are used across important bou
 ### Security Gaps
 
 - Development seed/reset actions are destructive and use service-role privileges. The app-mode guard prevents access outside development, but operators must also ensure the configured Supabase project is the intended development database.
-- Reconciliation does not check the result of deleting an unmatched webhook event before replaying it.
-- IP-based rate limiting and security-audit metadata now accept only a validated `x-real-ip` header, matching the documented Vercel proxy behavior; deployment and custom-domain verification are still pending.
-- Production catalog inspection on December 8, 2026 found that RLS is enabled on all 15 public tables and the checkout/webhook RPC grants are restricted to `service_role`, but authenticated insert policies on `users`, `shopping_carts`, `shopping_cart_items`, `book_reviews`, and `wishlist` did not verify row ownership. See PR 3's migration and local ownership-RLS test; production verification remains blocked until the fix is reviewed and deployed.
-- There is no complete durable audit delivery, structured error reporting, or alerting stack.
+- IP-based rate limiting and security-audit metadata accept only a validated `x-real-ip` header. The generated `vercel.app` production hostname is the only configured production hostname; re-verify the trusted-proxy assumption before adding another origin or proxy.
+- Production catalog inspection and post-deployment checks are documented in [Deployment Readiness (PR 3)](#deployment-readiness-pr-3). Future changes still require production migration/policy verification; never infer production state from local migrations alone.
+- General security-audit writes are best effort and do not have the DevTools outbox's durable retry behavior. There is no configured automated alert for reconciliation failures; Vercel Cron does not retry failed invocations.
+- `/api/cron/reconcile` processes at most 50 stale orders and 50 unmatched events per daily run. Monitor backlog and oldest-record age; the confirmed scheduled invocation proves delivery, not capacity under sustained backlog.
+- `next.config.ts` currently permits `'unsafe-inline'` and `'unsafe-eval'` in its CSP. Evaluate a compatible nonce/hash policy before treating the header as strong script-injection mitigation.
 
 ## Testing and Quality Assurance
 
@@ -304,11 +303,11 @@ Zod validation and shared Supabase error utilities are used across important bou
 
 Tests in [__tests__/](__tests__/) cover app/components, domain actions/services/repositories/schemas, hooks, providers/reducers, and utilities. Framework and external-service mocks are in [__mocks__/](__mocks__/). The standard Jest suite excludes opt-in database integration tests.
 
-The local Supabase integration suites cover privacy behavior, commerce RPC role permissions, user-owned-row RLS, checkout discount redemption and webhook recovery, and repeat-run book, discount, review, and wishlist generation in dev-tools, plus additive order and cart generation. They require a running local Supabase stack and loopback endpoint; commands are `npm run test:db:privacy`, `npm run test:db:rpc-security`, `npm run test:db:ownership-rls`, `npm run test:db:discount-redemption`, `npm run test:db:checkout-webhook-recovery`, `npm run test:db:dev-tools-books`, `npm run test:db:dev-tools-discounts`, `npm run test:db:dev-tools-reviews`, `npm run test:db:dev-tools-wishlists`, `npm run test:db:dev-tools-orders`, and `npm run test:db:dev-tools-carts`. On October 26, 2026, the privacy, RPC-permission, and discount-redemption suites passed locally (4, 2, and 4 tests, respectively). The dev-tools book, discount, review, wishlist, order, and cart integration tests are validated against local Supabase. On December 5, 2026, all 13 migrations then present were applied to the local stack, and the checkout discount-redemption, webhook-recovery, and commerce-RPC suites passed (10 tests total). Integration tests verify local Supabase behavior only; production migration history and RLS catalogs were checked read-only on December 7-8, 2026, but production RLS behavior has not been mutation-tested. There is no configured browser E2E suite, and mocks do not establish live Stripe delivery or deployed database correctness.
+The local Supabase integration suites cover privacy behavior, commerce RPC role permissions, user-owned-row RLS, checkout discount redemption and webhook recovery, and repeat-run book, discount, review, wishlist, order, and cart generation in DevTools. They require a running local Supabase stack and loopback endpoint; the 11 suite commands are `npm run test:db:privacy`, `npm run test:db:rpc-security`, `npm run test:db:ownership-rls`, `npm run test:db:discount-redemption`, `npm run test:db:checkout-webhook-recovery`, `npm run test:db:dev-tools-books`, `npm run test:db:dev-tools-discounts`, `npm run test:db:dev-tools-reviews`, `npm run test:db:dev-tools-wishlists`, `npm run test:db:dev-tools-orders`, and `npm run test:db:dev-tools-carts`. CI runs these against local Supabase. Integration tests verify local database behavior only; production migration history and RLS catalogs were checked read-only after PR 3 deployment, but mutation tests are intentionally not run against production. There is no configured browser E2E suite, and mocks do not establish live Stripe delivery or deployed database correctness.
 
 ### Current Coverage
 
-The November 20, 2026 Jest run passed **254 suites, 1,957 tests, and one snapshot**. Its configured V8 report showed **100% statements, branches, functions, and lines** for files included by [jest.config.ts](jest.config.ts).
+The last recorded completed full Jest run is historical: November 20, 2026, with 254 suites, 1,957 tests, and one snapshot. The December 13, 2026 full coverage run did not complete and therefore produced no current count or usable coverage summary. The configured V8 report applies only to the paths included by [jest.config.ts](jest.config.ts); the config's minimum thresholds are 99% branches, 95% functions, and 90% statements/lines.
 
 The percentage excludes source and behavior outside the configured collection. It does not cover all route/deployment boundaries, CSS, live Supabase/Stripe interactions, environment configuration, or customer journeys in a browser. Coverage is a regression measure, not proof of system correctness.
 
@@ -353,7 +352,9 @@ $env:SUPABASE_INTEGRATION_SERVICE_KEY = "<local service-role key>"
 
 npm run test:db:privacy
 npm run test:db:rpc-security
+npm run test:db:ownership-rls
 npm run test:db:discount-redemption
+npm run test:db:checkout-webhook-recovery
 npm run test:db:dev-tools-books
 npm run test:db:dev-tools-carts
 npm run test:db:dev-tools-discounts
@@ -378,36 +379,23 @@ npm run db:types-refresh
 
 ### Build and Route Verification
 
-`npm run build` passed on October 23, 2026. The build completed TypeScript verification and generated these routes:
+`npm run build` passed on December 13, 2026. TypeScript verification and route generation completed. The application route set includes the storefront, book details, checkout and confirmation, account/profile/orders/reviews/wishlists, information pages, `/api/webhooks/stripe`, `/api/cron/reconcile`, `/api/cron/security-audit`, and the development-only `/dev-tools` route. Exact filesystem routes are maintained under [app/](app/).
 
 ```text
-/
-/_not-found
-/api/cron/reconcile
-/api/webhooks/stripe
-/book/[slug]
-/checkout
-/checkout/success
-/dev-tools
-/infos/privacypolicy
-/infos/returnpolicy
-/infos/shippinginfo
-/infos/tos
-/user/auth/change_password
-/user/auth/signin
-/user/auth/signup
-/user/order/[orderId]
-/user/orders
-/user/profile
-/user/profile/change_address
-/user/profile/public/[username]
-/user/reviews/[username]
-/user/wishlist
-/user/wishlist/[username]
-/user/wishlist/token/[token]
+Storefront: /
+Catalog: /book/[slug]
+Checkout: /checkout, /checkout/success
+Authentication: /user/auth/signin, /user/auth/signup, /user/auth/change_password
+Account: /user/profile, /user/profile/change_address, /user/orders, /user/order/[orderId]
+Public user content: /user/profile/public/[username], /user/reviews/[username],
+  /user/wishlist/[username], /user/wishlist/token/[token], /user/wishlist/shared/[username],
+  /user/wishlist/shared/token/[token]
+Information: /infos/privacypolicy, /infos/returnpolicy, /infos/shippinginfo, /infos/tos
+APIs: /api/webhooks/stripe, /api/cron/reconcile, /api/cron/security-audit
+Development-only UI: /dev-tools
 ```
 
-The build reports these routes as dynamically rendered. Route generation does not verify database availability, authorization correctness, or payment delivery.
+The build reports application routes according to the current Next.js build output. Route generation does not verify database availability, authorization correctness, or payment delivery.
 
 ### Directory Structure
 
@@ -418,7 +406,7 @@ data/                 Domain schemas, actions, services, repositories and mapper
 providers/             User/cart reducers and catalog state providers
 hooks/                 Search and interaction hooks
 utils/                 Supabase clients, errors, network helpers, audit and seed utilities
-supabase/migrations/   14 migration files, including the pending ownership-RLS correction
+supabase/migrations/   14 migration files; ownership-RLS correction is production-applied
 __tests__/             Jest app, component, data, hook, provider and utility tests
 __tests__/integration/ Opt-in local Supabase integration tests
 __mocks__/             Framework/external dependency mocks
@@ -450,9 +438,30 @@ npm ci
 
 Copy `.env.example` to `.env.local` in the repository root and replace every placeholder with the appropriate value. The template includes application, integration-test, and tooling variables; integration credentials must point only to a disposable database. Environment files are ignored by Git except for the placeholder-only `.env.example`; never commit real credentials.
 
+| Variable | Purpose / exposure |
+| :--- | :--- |
+| `NEXT_PUBLIC_SUPABASE_DB_URL` | Supabase project API URL; used by browser/server clients |
+| `NEXT_PUBLIC_SUPABASE_PUBLIC_KEY` | Supabase publishable/anon key; public client configuration |
+| `SUPABASE_SECRET_KEY` | Supabase server-only secret/service-role credential; never expose to the browser |
+| `DEV_TOOLS_ALLOWED_SUPABASE_URL` | Exact development Supabase API origin allowlist for destructive DevTools actions |
+| `SUPABASE_INTEGRATION_URL` | Local Supabase API URL for integration tests only |
+| `SUPABASE_INTEGRATION_ANON_KEY` | Local integration-test anon key |
+| `SUPABASE_INTEGRATION_SERVICE_KEY` | Local integration-test service-role key; use only with disposable local Supabase |
+| `NEXT_PUBLIC_SUPABASE_PROJECT_ID` | Project reference used by the optional remote type-refresh script |
+| `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` | Browser-visible hCaptcha site key |
+| `HCAPTCHA_SECRET` | hCaptcha server secret |
+| `STRIPE_SECRET_KEY` | Stripe server secret; use test mode for development |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Browser-visible Stripe publishable key |
+| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signature verification secret |
+| `CRON_SECRET` | Bearer secret required by cron endpoints |
+| `UPSTASH_REDIS_REST_URL` | Upstash Redis REST endpoint for shared rate limiting |
+| `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token; server-only |
+
+The application runtime uses the Supabase URL/public key and server secret. Configure Stripe test keys and the matching webhook signing secret to exercise checkout, hCaptcha credentials and Supabase Auth CAPTCHA settings to exercise authentication, and Upstash credentials for rate-limited actions. Set `CRON_SECRET` to invoke protected cron routes. The three `SUPABASE_INTEGRATION_*` values are needed only for database integration tests and must point to local Supabase; `DEV_TOOLS_ALLOWED_SUPABASE_URL` is needed for destructive development tools; `NEXT_PUBLIC_SUPABASE_PROJECT_ID` is only needed for the optional type-refresh script.
+
 `SUPABASE_SECRET_KEY`, `UPSTASH_REDIS_REST_TOKEN`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `CRON_SECRET` are server-only secrets. Never prefix them with `NEXT_PUBLIC_` or expose them to the browser. The Supabase public key and Stripe publishable key are intended for browser use. Configure the matching hCaptcha secret in the Supabase Auth dashboard; application code consumes the site key/token.
 
-The `/api/cron/reconcile` and `/api/cron/security-audit` endpoints require `CRON_SECRET`; configure any scheduler to send the matching authorization header. DevTools audit events are delivered opportunistically during development actions, with the security-audit endpoint available for manual recovery. Do not schedule that endpoint with Vercel Cron: Vercel invokes cron jobs only on production deployments, where DevTools is disabled. Supabase `pg_cron` deletes `audit_logs` rows older than 90 days daily at 12:00 UTC. IP-based limiting and security-audit metadata use only a syntactically valid `x-real-ip`; they ignore `cf-connecting-ip` and `x-forwarded-for`. This relies on Vercel's documented proxy behavior, so verify all production/custom domains and direct-origin exposure before deployment.
+The `/api/cron/reconcile` and `/api/cron/security-audit` endpoints require `CRON_SECRET`; configure any scheduler to send the matching authorization header. DevTools audit events are delivered opportunistically during development actions, with the security-audit endpoint available for manual recovery. Do not schedule that endpoint with Vercel Cron: Vercel invokes cron jobs only on production deployments, where DevTools is disabled. Supabase `pg_cron` deletes `audit_logs` rows older than 90 days daily at 12:00 UTC. IP-based limiting and security-audit metadata use only a syntactically valid `x-real-ip`; they ignore `cf-connecting-ip` and `x-forwarded-for`. Production verification confirmed the generated `vercel.app` hostname is the only production hostname and HTTPS is enabled. Recheck the trust boundary before adding a custom domain, proxy, or alternate origin.
 
 `DEV_TOOLS_ALLOWED_SUPABASE_URL` is a server-only safety allowlist for destructive `/dev-tools` actions. Set it to the exact API origin of the intended development Supabase project; actions are blocked unless it matches `NEXT_PUBLIC_SUPABASE_DB_URL`. Do not point it at production or a customer database.
 
@@ -484,6 +493,38 @@ npm run build
 
 Before enabling live payments, also verify migration history and RLS in the target project, keep the `/dev-tools` runtime guard in place, test discount redemption and payment/webhook retries against a disposable database and Stripe test account, and confirm tax/shipping rules. Passing the commands above alone is not production certification.
 
+## Deployment Readiness (PR 3)
+
+PR [#151](https://github.com/ArturN31/bookstore/pull/151) moves the deployment-readiness work from local implementation to verified production configuration. The production environment is hosted on Vercel and uses Supabase for persistence. The following records the deployed controls and the remaining operator checks; a completed roadmap checkbox alone is not evidence that a provider setting or scheduled invocation was verified.
+
+### Database migrations and row-level security
+
+Migration [`20261208162500_enforce_authenticated_row_ownership.sql`](./supabase/migrations/20261208162500_enforce_authenticated_row_ownership.sql) replaces permissive authenticated insert policies with ownership checks for `users`, `shopping_carts`, `shopping_cart_items`, `book_reviews`, and `wishlist`. Cart-item inserts require the referenced cart to belong to the authenticated user. The migration was applied to the production Supabase project on 2026-12-12.
+
+Post-deployment, `supabase migration list --remote` showed local and remote migration histories in sync. Read-only catalog queries confirmed RLS remains enabled on all 15 public tables and that the five insert policies have the intended ownership checks. The disposable-database ownership integration suite passed with 2/2 tests:
+
+```powershell
+npm run test:db:ownership-rls
+```
+
+The integration test helper rejects non-loopback Supabase API URLs. Do not run mutation-based RLS tests against production; verify production policy definitions through read-only metadata queries instead.
+
+### Trusted client IP and Vercel deployment protection
+
+Rate-limited application requests and security-audit metadata use only a syntactically valid Vercel `x-real-ip` value. The application ignores `cf-connecting-ip` and `x-forwarded-for`; for rate-limited requests in production, a missing or invalid `x-real-ip` is an error rather than silently accepting a client-supplied alternative. Security-audit records use `unknown` when the trusted value is unavailable. Vercel documents `x-real-ip` as equivalent to its overwritten `x-forwarded-for`.
+
+The production deployment succeeded on 2026-12-12 with this behavior. An unauthenticated request to its generated Vercel deployment URL redirects to Vercel SSO, and the browser shows a valid HTTPS connection. The user confirmed this generated `vercel.app` hostname is the only production hostname; there is no custom domain or separately managed application origin to configure. Vercel operates the app origin behind its platform. The lock icon confirms TLS for the visited hostname; it does not by itself verify proxy-header trust, which is covered by the deployed `x-real-ip` implementation and focused tests.
+
+### Scheduled payment reconciliation
+
+[`vercel.json`](./vercel.json) schedules only `GET /api/cron/reconcile`, once daily at 03:17 UTC. On Vercel Hobby, execution may occur any time during the 03:00–03:59 UTC hour. The route requires `Authorization: Bearer <CRON_SECRET>`; Vercel Cron supplies the configured `CRON_SECRET` automatically. The route reconciles pending orders older than 30 minutes and unmatched webhook events older than 15 minutes, processing at most 50 of each per run. It is not a substitute for immediate webhook processing.
+
+If any record fails reconciliation, the route preserves per-record details in the response, logs the partial failure, and returns HTTP 500 with `success: false` so monitoring can detect it. Vercel Cron does not retry failed invocations. The project has `CRON_SECRET` configured and a production deployment containing the schedule completed on 2026-12-12. The Vercel Cron Jobs dashboard shows `/api/cron/reconcile` as Active with trigger `17 3 * * * UTC`. A manual invocation from the Vercel dashboard on 2026-12-12 returned HTTP 200 in 3.11 seconds with user agent `vercel-cron/1.0`. On 2026-12-13, confirmed the unattended scheduled run occurred; the production Observability showed one HTTP 200 request in the preceding 12-hour window, consistent with the scheduled 03:17 UTC run. This confirms successful scheduled delivery and that the route authorization passed. An unauthenticated manual request to the generated cron URL redirects to SSO; that request did not include `CRON_SECRET` and did not run reconciliation.
+
+Vercel's built-in alerting is available on Pro and Enterprise plans; error-anomaly alerts require Observability Plus and may not be useful at this project's once-daily, low-volume traffic. The route logs failures and returns HTTP 500, which can be reviewed in Vercel Logs. The user chose to defer automated alert configuration for this personal project; revisit if it becomes an actively used store or requires prompt incident notification.
+
+Do not schedule `/api/cron/security-audit` in production: it processes the development-only DevTools audit outbox.
+
 ## Known Limitations
 
 See [Known Issues & Limitations](#known-issues--limitations) and [Future Roadmap](#future-roadmap) for current risks and planned work.
@@ -498,13 +539,13 @@ See [Known Issues & Limitations](#known-issues--limitations) and [Future Roadmap
 
 ### Discounts and Promotions
 
-Discount preview is informational; final order creation is authoritative. The `20261022130000_enforce_checkout_discount_redemptions.sql` migration adds a database trigger that validates active status, date window, minimum subtotal, global usage, and per-user usage while the order transaction inserts its discount relation. It increments usage atomically and releases the reservation when an order transitions from pending to failed/cancelled. A focused local Supabase integration suite covers date/minimum rejection, global/per-user limits, release behavior, and concurrent reservation. Apply the migration in each environment and run the integration suite before relying on the workflow in production.
+Discount preview is informational; final order creation is authoritative. The `20261022130000_enforce_checkout_discount_redemptions.sql` migration adds a database trigger that validates active status, date window, minimum subtotal, global usage, and per-user usage while the order transaction inserts its discount relation. It increments usage atomically and releases the reservation when an order transitions from pending to failed/cancelled. A focused local Supabase integration suite covers date/minimum rejection, global/per-user limits, release behavior, and concurrent reservation. The migration is part of the production-verified migration history; run the suite against disposable local Supabase after changes to this workflow.
 
 ### Administration and Operations
 
 `/dev-tools` is a personal-project development console for seeding books, reviews, carts, wishlists, orders, and discounts, adding generated data, and resetting the database. The page returns not found outside `NODE_ENV=development`, and all exported server actions independently enforce the same runtime guard before privileged work. Its seed/reset operations use the service role and can destroy data; keep the server private and verify that the configured Supabase project is the development database before running them.
 
-There is no reviewed production RBAC/admin console. The reconciliation route also requires a correctly configured cron secret and monitored scheduler.
+There is no reviewed production RBAC/admin console. The reconciliation route is configured with `CRON_SECRET` and a daily Vercel Cron schedule; automated alerts are deferred, and Vercel does not retry failed invocations.
 
 ### Public Profiles and Community Features
 
@@ -513,19 +554,20 @@ Public profile, review, and wishlist routes follow the [Privacy Model and Data E
 ### Security, Accessibility, and Observability
 
 - Production rate limits depend on correctly configured Upstash credentials and trusted proxy headers; prevent direct-origin access and header spoofing.
-- Confirm deployed Supabase migrations, RLS policies, and service-role-only RPC permissions before relying on them.
+- Re-verify deployed Supabase migrations, RLS policies, and service-role-only RPC permissions after future schema/security changes; PR 3's current production verification is documented above.
 - CSP includes `'unsafe-inline'` and `'unsafe-eval'`; assess nonce/hash hardening alongside Next.js/MUI/Stripe compatibility.
 - DevTools mobile and focused accessibility fixes are complete and verified; no complete WCAG audit, automated axe suite, or browser E2E suite is configured for the full application.
 - Existing Lighthouse artifacts record mobile performance 71 and accessibility 90; the artifacts are not current audit runs or accessibility certification.
-- CI currently runs Jest only; lint, production build/type checks, migrations, and integration/E2E tests are not required gates.
+- Pull-request CI runs Jest, ESLint, production build/type checks, local migration reset, and local Supabase integration tests. A full browser E2E suite and automated accessibility checks are not configured.
+- The generic security-audit logger does not durably retry failed audit inserts; the separate durable outbox applies to DevTools events only.
 - DevTools distributed tracing and automated alerts remain deferred; structured lifecycle logs, console metrics, durable audit outbox delivery, and 90-day retention are implemented for this development-only console.
-- No checked-in `.env.example` or complete deployment-specific environment validation is provided.
+- A safe `.env.example` template is included, but complete deployment-specific environment validation is not provided.
 
 ## Roadmap
 
 ### Future Roadmap
 
-The roadmap lists remaining work based on the audited local checkout; implemented features are documented above.
+The roadmap lists remaining work based on the audited local checkout; completed work is recorded in the section below.
 
 ### PR 2: Commerce Requirements and Payment Methods
 
@@ -533,35 +575,15 @@ The roadmap lists remaining work based on the audited local checkout; implemente
 - [ ] Verify cancellation/refund and inventory behavior under real database/payment integration tests.
 - [ ] Add alternative payment methods only as complete server-validated and recoverable flows.
 
-### PR 3: Deployment Readiness
-
-- [ ] Verify the deployment has applied and tested the committed migrations and RLS policies.
-  - [x] Production migration history (2026-12-07): remote listing matched all 13 migrations then present.
-  - [x] Production metadata check (2026-12-08): RLS enabled on all 15 public tables; the reviewed privacy policies and service-role-only commerce RPC grants matched their migrations.
-  - [x] Found permissive ownership checks on authenticated inserts to `users`, `shopping_carts`, `shopping_cart_items`, `book_reviews`, and `wishlist`. The focused ownership integration test failed against the pre-fix local policy set, reproducing cross-user writes.
-  - [x] Added `20261208162500_enforce_authenticated_row_ownership.sql`; after applying it to local Supabase, `npm run test:db:ownership-rls` and the privacy/RPC-permission suites passed (8 tests total), and TypeScript and ESLint passed.
-  - [ ] Review and deploy the ownership-policy migration, then recheck production RLS policies and rerun the integration tests against a disposable database. Do not run mutation-based RLS tests against production.
-- [ ] Verify trusted-proxy/client-IP configuration and prevent direct-origin access.
-  - [x] Confirmed the production app is hosted on Vercel; an unauthenticated request to its generated production deployment URL returned a redirect to Vercel SSO (`Server: Vercel`, `X-Vercel-Id`).
-  - [x] Updated client-IP extraction and security-audit metadata to use only validated `x-real-ip`; added focused tests proving `cf-connecting-ip` and `x-forwarded-for` are ignored. Vercel documents that it overwrites `x-forwarded-for` and that `x-real-ip` is equivalent.
-  - [ ] Deploy the change and verify protection/direct-origin behavior for every production and custom domain. The generated deployment URL check alone does not establish protection for all domains.
-- [ ] Check cron authorization, scheduler delivery, and reconciliation alerts in deployment.
-  - [x] Both cron routes reject requests unless `Authorization: Bearer <CRON_SECRET>` matches the configured server secret; route tests cover missing and incorrect credentials.
-  - [x] Reconciliation now responds with HTTP 500 and `success: false` when any record-level error occurs, preserving the per-record summary and logging the failure so a monitoring scheduler can detect partial failures. Route tests verify partial errors are not reported as success.
-  - [x] Added a Vercel Cron entry for `/api/cron/reconcile` once daily at 03:17 UTC; only this production reconciliation endpoint is scheduled. Vercel Hobby may invoke it any time during the configured hour.
-  - [x] Unauthenticated GETs to both production cron URLs returned Vercel SSO redirects (HTTP 302), so the routes were not reached. No cron secret was sent and no reconciliation was triggered.
-  - [x] Confirmed Vercel project settings show `CRON_SECRET` configured.
-  - [ ] Deploy the current code so the cron configuration and `CRON_SECRET` are active, then verify the job appears in Vercel and its first invocation reaches the route successfully. Vercel sends `CRON_SECRET` as the Bearer token automatically; check that deployment protection does not redirect the invocation.
-  - [ ] Verify failure visibility and configure alerting if needed. Vercel Cron does not retry failed invocations; inspect its logs/monitoring. Do not schedule the DevTools audit endpoint in production.
-- [X] Add a safe `.env.example` template.
-
 ### PR 4: Application Security and Reliability
 
 - [ ] Harden CSP with a compatible nonce/hash strategy where feasible.
 - [ ] Add dependency/security checks and secret scanning to release workflows.
 - [ ] Replace unvalidated RPC/external payload assumptions with runtime validation.
 - [ ] Make retry logic explicit for transient failures and idempotent operations.
-- [ ] Add observable, durable audit delivery and structured operational telemetry.
+- [ ] Add alerting and backlog/age metrics for reconciliation failures; Vercel Cron does not retry failed invocations.
+- [ ] Decide whether general security-audit events require durable delivery; the current outbox is specific to DevTools.
+- [ ] Add browser E2E coverage for critical authentication, checkout, order, and privacy journeys.
 
 ### PR 5: Production Administration
 
@@ -593,9 +615,18 @@ The roadmap lists remaining work based on the audited local checkout; implemente
 ### PR 8: Performance and Load
 
 - [ ] Regenerate comparable mobile/desktop reports and improve the mobile performance baseline.
-- [ ] Measure query, Realtime, and application behavior under representative load.
+- [ ] Measure query, Realtime, and application behavior under representative load, including the reconciliation batch/backlog boundary.
 
 ### Completed Work
+
+#### Deployment Readiness
+
+- [x] Applied `20261208162500_enforce_authenticated_row_ownership.sql` to production on 2026-12-12. Read-only checks confirmed migration history is synchronized, RLS is enabled on all 15 public tables, and ownership checks are in place for inserts to `users`, `shopping_carts`, `shopping_cart_items`, `book_reviews`, and `wishlist`.
+  - [x] The ownership integration suite passed 2/2 against the disposable database. No mutation-based RLS tests were run against production.
+- [x] Deployed validated `x-real-ip` handling for rate limiting and security-audit metadata. The generated deployment hostname redirects unauthenticated requests to Vercel SSO; the user confirmed it is the only production hostname and the browser reports HTTPS. No separate custom domain or origin is configured.
+- [x] Configured Vercel Cron for `/api/cron/reconcile` at `17 3 * * * UTC`, with `CRON_SECRET` set in Vercel. The schedule dashboard showed Active; a manual dashboard invocation returned HTTP 200 with `vercel-cron/1.0`, and the user confirmed an unattended scheduled invocation returned HTTP 200 on 2026-12-13.
+  - [x] Reconciliation returns HTTP 500 and logs partial record errors; Vercel Cron does not retry. Automated alerts were explicitly deferred for this personal project; review Vercel Logs if an issue needs investigation. The DevTools audit route is not scheduled.
+- [x] Added a placeholder-only `.env.example`; environment files remain ignored except for that template.
 
 #### Checkout and Webhook Recovery
 
@@ -730,6 +761,6 @@ Faker-generated related data supports UI development and test setup. Full reset 
 
 ## Conclusion
 
-The checked-out repository provides a broad bookstore prototype with domain-oriented code, 14 migration files, database-backed webhook idempotency, atomic discount reservation, and comprehensive configured Jest coverage. The ownership-RLS correction is local and not yet deployed. The November 20, 2026 local Jest (254 suites and 1,957 tests), lint, and production-build checks passed with the development-tools changes. Production migration history and Stripe test-mode checkout recovery were additionally verified on December 7, 2026; this does not verify live-mode payments or certify the application for commercial production.
+The workspace provides a broad bookstore prototype with domain-oriented code, 14 migration files, database-backed webhook idempotency, atomic discount reservation, and a substantial Jest suite. PR 3's ownership-RLS correction is applied to production and its migration/policy state was checked read-only; the test suite verifies mutation behavior against disposable local Supabase. December 13, 2026 lint and production-build/type checks passed. Refer to [Verification Snapshot](#verification-snapshot) for the full Jest run result and its scope.
 
-Before production commerce, verify Stripe test-mode delivery and remaining reconciliation failure paths. Then validate migrations, RLS, proxy trust, cron delivery, payment recovery, tax/shipping behavior, and accessibility in production-like environments. The personal-project dev console remains development-only, service-role privileged, and destructive by design. This assessment describes the current local changes based on commit `bf2e178`.
+The project has verified test-mode checkout recovery, a production HTTPS hostname, and an unattended daily reconciliation invocation. This does not certify live-mode payments, tax/shipping compliance, complete accessibility, or commercial production operations. The next highest-value work is reconciliation alerting/backlog visibility, a browser E2E suite, CSP hardening, runtime validation of RPC/external data, and a full accessibility assessment. The personal-project DevTools console remains development-only, service-role privileged, and destructive by design.
