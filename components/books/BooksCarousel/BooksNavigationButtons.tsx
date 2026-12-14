@@ -14,7 +14,7 @@ export const BooksNavigationButtons = ({
                 onClick={() => handleScroll('left')}
                 disabled={!canScrollLeft}
                 aria-label="Scroll left"
-                className="absolute top-1/2 left-0 z-30 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-slate-300 bg-slate-900 text-white shadow-xl transition-all hover:bg-slate-800 active:scale-95 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none"
+                className="absolute top-1/2 left-0 z-30 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-slate-300 bg-slate-900 text-white shadow-xl transition-all hover:bg-slate-800 active:scale-95 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none max-sm:-top-11 max-sm:right-12 max-sm:left-auto max-sm:translate-y-0"
             >
                 <svg
                     className="h-6 w-6 stroke-[2.5]"
@@ -34,7 +34,7 @@ export const BooksNavigationButtons = ({
                 onClick={() => handleScroll('right')}
                 disabled={!canScrollRight}
                 aria-label="Scroll right"
-                className="absolute top-1/2 right-0 z-30 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-slate-300 bg-slate-900 text-white shadow-xl transition-all hover:bg-slate-800 active:scale-95 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none"
+                className="absolute top-1/2 right-0 z-30 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-slate-300 bg-slate-900 text-white shadow-xl transition-all hover:bg-slate-800 active:scale-95 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none max-sm:-top-11 max-sm:translate-y-0"
             >
                 <svg
                     className="h-6 w-6 stroke-[2.5]"

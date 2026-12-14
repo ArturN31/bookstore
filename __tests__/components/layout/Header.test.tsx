@@ -1,6 +1,6 @@
 import { useCartState } from '@/providers/cart/utils/useCart';
 import { Header } from '@/components/layout/Header';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 
 const mockUsePathname = jest.fn();
 jest.mock('next/navigation', () => ({
@@ -106,6 +106,27 @@ describe('Header and Scroll Behavior', () => {
         expect(headerElement).toHaveClass('translate-y-0');
     });
 
+    it('should show the header when a control inside it receives focus', () => {
+        render(<Header />);
+
+        Object.defineProperty(window, 'scrollY', { value: 60, writable: true });
+        fireEvent.scroll(window);
+        Object.defineProperty(window, 'scrollY', { value: 150, writable: true });
+        fireEvent.scroll(window);
+
+        const headerElement = screen.getByTestId('header').closest('header');
+        expect(headerElement).toHaveClass('-translate-y-full');
+
+        act(() => screen.getByTestId('header-logo').focus());
+
+        expect(headerElement).toHaveClass('translate-y-0');
+
+        Object.defineProperty(window, 'scrollY', { value: 200, writable: true });
+        act(() => fireEvent.scroll(window));
+
+        expect(headerElement).toHaveClass('translate-y-0');
+    });
+
     it('should remove scroll event listener on unmount', () => {
         const removeEventListenerSpy = jest.spyOn(window, 'removeEventListener');
         const { unmount } = render(<Header />);
@@ -113,6 +134,16 @@ describe('Header and Scroll Behavior', () => {
         unmount();
 
         expect(removeEventListenerSpy).toHaveBeenCalledWith('scroll', expect.any(Function));
+        removeEventListenerSpy.mockRestore();
+    });
+
+    it('should remove focus event listener on unmount', () => {
+        const removeEventListenerSpy = jest.spyOn(document, 'removeEventListener');
+        const { unmount } = render(<Header />);
+
+        unmount();
+
+        expect(removeEventListenerSpy).toHaveBeenCalledWith('focusin', expect.any(Function));
         removeEventListenerSpy.mockRestore();
     });
 });

@@ -16,7 +16,7 @@ export const BooksCarousel = ({ books, mode }: BooksCarouselProps) => {
 
     return (
         <div className="grid w-full min-w-0 grid-cols-1 overflow-hidden">
-            <div className="mb-6">
+            <div className="mb-14 sm:mb-6">
                 <h2 className="text-xl font-semibold">
                     {mode === 'related_books' && 'You Might Also Like'}
                     {mode === 'bestsellers' && 'Trending Bestsellers'}
@@ -29,7 +29,7 @@ export const BooksCarousel = ({ books, mode }: BooksCarouselProps) => {
                 </p>
             </div>
 
-            <div className="relative w-full min-w-0 px-12">
+            <div className="relative w-full min-w-0 px-0 sm:px-12">
                 <BooksNavigationButtons
                     handleScroll={handleScroll}
                     canScrollLeft={canScrollLeft}
@@ -43,7 +43,7 @@ export const BooksCarousel = ({ books, mode }: BooksCarouselProps) => {
                     {books.map((book) => (
                         <div
                             key={book.id}
-                            className="w-55 max-w-55 min-w-55 shrink-0"
+                            className="w-full max-w-55 shrink-0"
                         >
                             <BookCard book={book} />
                         </div>

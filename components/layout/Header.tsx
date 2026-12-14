@@ -9,7 +9,7 @@ import { useEffect, useState, useRef } from 'react';
 
 export const Header = () => {
     const [isVisible, setIsVisible] = useState<boolean>(true);
-    const [lastScrollY, setLastScrollY] = useState<number>(0);
+    const lastScrollY = useRef<number>(0);
     const headerRef = useRef<HTMLElement>(null);
 
     useEffect(() => {
@@ -32,19 +32,31 @@ export const Header = () => {
         const handleScroll = () => {
             const currentScrollY = window.scrollY;
 
-            if (currentScrollY <= 50) setIsVisible(true);
-            else if (currentScrollY > lastScrollY && currentScrollY > 100) setIsVisible(false);
-            else if (currentScrollY < lastScrollY) setIsVisible(true);
+            if (headerRef.current?.contains(document.activeElement)) {
+                setIsVisible(true);
+            } else if (currentScrollY <= 50) {
+                setIsVisible(true);
+            } else if (currentScrollY > lastScrollY.current && currentScrollY > 100) {
+                setIsVisible(false);
+            } else if (currentScrollY < lastScrollY.current) {
+                setIsVisible(true);
+            }
 
-            setLastScrollY(currentScrollY);
+            lastScrollY.current = currentScrollY;
+        };
+
+        const handleFocusIn = (event: FocusEvent) => {
+            if (headerRef.current?.contains(event.target as Node)) setIsVisible(true);
         };
 
         window.addEventListener('scroll', handleScroll, { passive: true });
+        document.addEventListener('focusin', handleFocusIn);
 
         return () => {
             window.removeEventListener('scroll', handleScroll);
+            document.removeEventListener('focusin', handleFocusIn);
         };
-    }, [lastScrollY]);
+    }, []);
 
     return (
         <header
