@@ -26,9 +26,6 @@ jest.mock('next/cache', () => {
 
 jest.mock('@/hooks/SearchBar/useBookSearch');
 jest.mock('@/hooks/SearchBar/useSearchNavigation');
-jest.mock('@/components/layout/UserNavbar/SearchBar/SearchOutput', () => ({
-    SearchOutput: () => <div data-testid="search-output">Search Results</div>,
-}));
 
 describe('SearchBar Integration', () => {
     beforeEach(() => {
@@ -45,6 +42,7 @@ describe('SearchBar Integration', () => {
             isDropdownVisible: false,
             setIsDropdownVisible: jest.fn(),
             activeIndex: -1,
+            setActiveIndex: jest.fn(),
             handleKeyDown: jest.fn(),
             handleBlur: jest.fn(),
         });
@@ -68,7 +66,7 @@ describe('SearchBar Integration', () => {
         });
 
         render(<SearchBar />);
-        const input = screen.getByRole('searchbox', { name: /search books/i });
+        const input = screen.getByRole('combobox', { name: /search books/i });
 
         fireEvent.change(input, { target: { value: 'New Query' } });
 
@@ -88,13 +86,46 @@ describe('SearchBar Integration', () => {
         (useSearchNavigation as jest.Mock).mockReturnValue({
             isDropdownVisible: true,
             setIsDropdownVisible: jest.fn(),
-            activeIndex: -1,
+            activeIndex: 0,
+            setActiveIndex: jest.fn(),
             handleKeyDown: jest.fn(),
             handleBlur: jest.fn(),
         });
 
         render(<SearchBar />);
 
-        expect(screen.getByTestId('search-output')).toBeInTheDocument();
+        const input = screen.getByRole('combobox', { name: /search books/i });
+        const listbox = screen.getByRole('listbox', { name: 'Book search suggestions' });
+        const option = screen.getByRole('option', { name: 'Book 1' });
+
+        expect(input).toHaveAttribute('aria-expanded', 'true');
+        expect(input).toHaveAttribute('aria-controls', listbox.id);
+        expect(input).toHaveAttribute('aria-activedescendant', option.id);
+    });
+
+    it('should not expose a collapsed or errored suggestion list as the active popup', () => {
+        (useBookSearch as jest.Mock).mockReturnValue({
+            input: 'missing',
+            searchResults: [],
+            errorMessage: 'No matching books found.',
+            isLoading: false,
+            handleInputChange: jest.fn(),
+            clearSearch: jest.fn(),
+        });
+        (useSearchNavigation as jest.Mock).mockReturnValue({
+            isDropdownVisible: true,
+            setIsDropdownVisible: jest.fn(),
+            activeIndex: -1,
+            setActiveIndex: jest.fn(),
+            handleKeyDown: jest.fn(),
+            handleBlur: jest.fn(),
+        });
+
+        render(<SearchBar />);
+
+        const input = screen.getByRole('combobox', { name: /search books/i });
+        expect(input).toHaveAttribute('aria-expanded', 'false');
+        expect(input).not.toHaveAttribute('aria-controls');
+        expect(screen.getByRole('alert')).toHaveTextContent('No matching books found.');
     });
 });

@@ -30,14 +30,23 @@ jest.mock('@/data/advancedFiltering/FilteringConstants', () => ({
 
 jest.mock('@/components/ui/CustomPopoverWithList', () => ({
     CustomPopoverWithList: ({
+        btnAriaLabel,
+        btnIcon,
         listToRender,
         listItemOnClick,
     }: {
+        btnAriaLabel?: string;
+        btnIcon?: React.ReactNode;
         listToRender?: string[];
         listItemOnClick: (choice: string) => void;
     }) => (
         <div>
-            <button data-testid="popover-icon-btn">Open</button>
+            <button
+                data-testid="popover-icon-btn"
+                aria-label={btnAriaLabel}
+            >
+                {btnIcon}
+            </button>
             {listToRender?.map((choice: string) => (
                 <button
                     key={choice}
@@ -85,6 +94,17 @@ describe('layout - UserNavbar - UserBtn', () => {
         mockUseUserActions.mockReturnValue({
             signOut: mockSignOut,
         });
+    });
+
+    it('uses a single named button for the account trigger', () => {
+        render(<UserBtn />);
+
+        const accountButton = screen.getByRole('button', {
+            name: 'User account and settings',
+        });
+
+        expect(accountButton).toBeInTheDocument();
+        expect(accountButton.querySelector('button, [role="button"]')).toBeNull();
     });
 
     it('Should navigate to sign in page on click (not logged in)', async () => {

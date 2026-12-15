@@ -116,7 +116,9 @@ describe('layout - UserNavbar - SearchBar - SearchOutput', () => {
         expect(screen.getByText(/Searching.../i)).toBeInTheDocument();
 
         const resultsOutput = screen.getByTestId('searchbar-searchoutput');
-        expect(resultsOutput.querySelector('.animate-spin')).toBeInTheDocument();
+        expect(resultsOutput).toHaveAttribute('aria-busy', 'true');
+        expect(screen.getByRole('status')).toHaveTextContent('Searching...');
+        expect(screen.getByRole('status').querySelector('.animate-spin')).toBeInTheDocument();
     });
 
     it('Should render "No books found" message when books array is empty and not loading', () => {
@@ -130,8 +132,8 @@ describe('layout - UserNavbar - SearchBar - SearchOutput', () => {
             />,
         );
 
-        const emptyOutput = screen.getByTestId('searchbar-searchoutput');
-        expect(emptyOutput).toHaveTextContent('No books found.');
+        expect(screen.getByTestId('searchbar-searchoutput')).toBeEmptyDOMElement();
+        expect(screen.getByRole('status')).toHaveTextContent('No books found.');
     });
 
     it('Should render the list of books when the books array is not empty', () => {
@@ -148,6 +150,27 @@ describe('layout - UserNavbar - SearchBar - SearchOutput', () => {
         const resultsOutput = screen.getByTestId('searchbar-searchoutput');
         expect(resultsOutput).toBeInTheDocument();
         expect(screen.getByText(mockBooks[0].title)).toBeInTheDocument();
+    });
+
+    it('renders suggestions as named listbox options rather than nested buttons', () => {
+        render(
+            <SearchOutput
+                books={mockBooks}
+                errorMessage={null}
+                onClose={mockOnClose}
+                activeIndex={1}
+                isLoading={false}
+                listboxId="book-search-results"
+            />,
+        );
+
+        const listbox = screen.getByRole('listbox', { name: 'Book search suggestions' });
+        const option = screen.getByRole('option', { name: mockBooks[1].title });
+
+        expect(listbox).toHaveAttribute('id', 'book-search-results');
+        expect(option).toHaveAttribute('id', 'book-search-results-option-1');
+        expect(option).toHaveAttribute('aria-selected', 'true');
+        expect(screen.queryByRole('button', { name: mockBooks[1].title })).not.toBeInTheDocument();
     });
 
     it('Should apply active class to the book at the activeIndex', () => {

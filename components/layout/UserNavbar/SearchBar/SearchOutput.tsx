@@ -6,12 +6,14 @@ export const SearchOutput = ({
     onClose,
     activeIndex,
     isLoading,
+    listboxId = 'search-results',
 }: {
     books: Book[];
     errorMessage: string | null;
     onClose: () => void;
     activeIndex: number;
     isLoading: boolean;
+    listboxId?: string;
 }) => {
     const router = useRouter();
 
@@ -27,25 +29,22 @@ export const SearchOutput = ({
         );
 
     return (
-        <div
-            id="search-results"
-            role="listbox"
-            data-testid="searchbar-searchoutput"
-            className="absolute z-40 w-75 rounded-md border border-gray-300 bg-white shadow-lg"
-        >
-            {isLoading ? (
-                <div className="flex items-center justify-center gap-2 p-4 text-gray-500">
-                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-600" />
-                    Searching...
-                </div>
-            ) : books.length === 0 ? (
-                <div className="p-4 text-center text-gray-700">No books found.</div>
-            ) : (
-                books.map((book, index) => (
-                    <button
+        <div className="absolute z-40 w-75">
+            <div
+                id={listboxId}
+                role="listbox"
+                aria-label="Book search suggestions"
+                aria-busy={isLoading}
+                data-testid="searchbar-searchoutput"
+                className="rounded-md border border-gray-300 bg-white shadow-lg"
+            >
+                {books.map((book, index) => (
+                    <div
                         key={book.id}
+                        id={`${listboxId}-option-${index}`}
                         role="option"
                         aria-selected={index === activeIndex}
+                        onMouseDown={(event) => event.preventDefault()}
                         onClick={() => {
                             onClose();
                             router.push(`/book/${book.id}`);
@@ -53,8 +52,25 @@ export const SearchOutput = ({
                         className={`w-full cursor-pointer border-b border-gray-100 px-4 py-3 text-left text-slate-900 transition-colors first:rounded-t-md last:rounded-b-md last:border-b-0 ${index === activeIndex ? 'bg-slate-200' : 'hover:bg-slate-100'} `}
                     >
                         {book.title}
-                    </button>
-                ))
+                    </div>
+                ))}
+            </div>
+            {isLoading && (
+                <div
+                    role="status"
+                    className="flex items-center justify-center gap-2 rounded-md border border-gray-300 bg-white p-4 text-gray-500 shadow-lg"
+                >
+                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-600" />
+                    Searching...
+                </div>
+            )}
+            {!isLoading && books.length === 0 && (
+                <div
+                    role="status"
+                    className="rounded-md border border-gray-300 bg-white p-4 text-center text-gray-700 shadow-lg"
+                >
+                    No books found.
+                </div>
             )}
         </div>
     );

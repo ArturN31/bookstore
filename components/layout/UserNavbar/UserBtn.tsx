@@ -71,12 +71,12 @@ export const UserBtn = () => {
     return (
         <CustomPopoverWithList
             btnText=""
+            btnAriaLabel="User account and settings"
             btnIcon={
                 <div
-                    role="button"
-                    aria-label="User account and settings"
-                    className={`flex h-11 w-11 items-center justify-center rounded-full bg-[#facc15] text-black shadow-md transition-all ${
-                        loading ? 'cursor-wait opacity-70' : 'cursor-pointer hover:bg-[#eab308]'
+                    aria-hidden="true"
+                    className={`flex h-11 w-11 items-center justify-center rounded-full bg-[#facc15] text-black shadow-md transition-colors ${
+                        loading ? 'opacity-70' : 'group-hover:bg-[#eab308]'
                     } `}
                 >
                     <PersonOutlineOutlinedIcon

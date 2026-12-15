@@ -87,6 +87,7 @@ describe('useSearchNavigation', () => {
 
     it('should reset on Escape key', () => {
         const { result } = renderHook(() => useSearchNavigation(mockBooks, mockClearSearch));
+        const preventDefault = jest.fn();
 
         act(() => {
             result.current.setIsDropdownVisible(true);
@@ -96,12 +97,13 @@ describe('useSearchNavigation', () => {
         act(() => {
             result.current.handleKeyDown({
                 key: 'Escape',
-                preventDefault: jest.fn(),
+                preventDefault,
             } as unknown as KeyboardEvent);
         });
 
         expect(result.current.isDropdownVisible).toBe(false);
         expect(result.current.activeIndex).toBe(-1);
+        expect(preventDefault).toHaveBeenCalled();
     });
 
     it('should trigger router.push on Enter', () => {
@@ -121,6 +123,25 @@ describe('useSearchNavigation', () => {
 
         expect(mockPush).toHaveBeenCalledWith('/book/1');
         expect(mockClearSearch).toHaveBeenCalled();
+    });
+
+    it('does not navigate when the active suggestion is outside the current results', () => {
+        const { result } = renderHook(() => useSearchNavigation(mockBooks, mockClearSearch));
+
+        act(() => {
+            result.current.setIsDropdownVisible(true);
+            result.current.setActiveIndex(mockBooks.length);
+        });
+
+        act(() => {
+            result.current.handleKeyDown({
+                key: 'Enter',
+                preventDefault: jest.fn(),
+            } as unknown as KeyboardEvent);
+        });
+
+        expect(mockPush).not.toHaveBeenCalled();
+        expect(mockClearSearch).not.toHaveBeenCalled();
     });
 
     it('should close dropdown on Blur after timeout', () => {

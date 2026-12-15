@@ -262,6 +262,7 @@ describe('Custom Popover With List', () => {
         render(
             <CustomPopoverWithList
                 btnText=""
+                btnAriaLabel="User account and settings"
                 btnIcon={MockIcon}
                 listToRender={expectedListItems}
                 listIcons={undefined}
@@ -272,8 +273,52 @@ describe('Custom Popover With List', () => {
 
         const popoverBtn = screen.getByTestId('popover-icon-btn');
         expect(popoverBtn).toHaveAttribute('aria-haspopup', 'menu');
-        expect(popoverBtn).toHaveAttribute('aria-label', 'Open menu');
+        expect(popoverBtn).toHaveAttribute('aria-label', 'User account and settings');
         expect(popoverBtn).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('supports menu arrow keys, Home, End, Escape, and trigger focus restoration', async () => {
+        render(
+            <CustomPopoverWithList
+                btnText="Format"
+                btnIcon={undefined}
+                listToRender={expectedListItems}
+                listIcons={undefined}
+                message={undefined}
+                listItemOnClick={mockListItemOnClick}
+            />,
+        );
+
+        const trigger = screen.getByTestId('popover-format-btn');
+        fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+
+        const firstItem = screen.getByRole('menuitem', { name: 'Audiobook' });
+        const secondItem = screen.getByRole('menuitem', { name: 'Ebook' });
+        const lastItem = screen.getByRole('menuitem', { name: 'Paperback' });
+        const menu = screen.getByRole('menu');
+
+        await waitFor(() => expect(firstItem).toHaveFocus());
+        expect(menu).toHaveAttribute('aria-labelledby', trigger.id);
+        expect(trigger).toHaveAttribute('aria-controls', menu.id);
+        fireEvent.keyDown(firstItem, { key: 'ArrowDown' });
+        expect(secondItem).toHaveFocus();
+
+        fireEvent.keyDown(secondItem, { key: 'End' });
+        expect(lastItem).toHaveFocus();
+
+        fireEvent.keyDown(lastItem, { key: 'Home' });
+        expect(firstItem).toHaveFocus();
+
+        fireEvent.keyDown(firstItem, { key: 'Escape' });
+
+        await waitFor(() => {
+            expect(screen.queryByTestId('popover-format-list')).not.toBeInTheDocument();
+            expect(trigger).toHaveFocus();
+        });
+
+        fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+        const reopenedLastItem = await screen.findByRole('menuitem', { name: 'Paperback' });
+        await waitFor(() => expect(reopenedLastItem).toHaveFocus());
     });
 
     it('Should have correct aria attributes in Icon Mode when popover is open', () => {

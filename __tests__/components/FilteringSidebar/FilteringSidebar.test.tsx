@@ -99,4 +99,27 @@ describe('FilteringSidebar', () => {
         expect(screen.getByTestId('sidebar-skeleton')).toBeInTheDocument();
         expect(screen.queryByTestId('sidebar-header')).not.toBeInTheDocument();
     });
+
+    it('should close the filter drawer with Escape and restore focus to its trigger', async () => {
+        mockUseBookFilter.mockReturnValue({
+            isLoading: false,
+            isOpen: false,
+            handleOpen: jest.fn(),
+            handleClose: jest.fn(),
+        });
+
+        render(<FilteringSidebar />);
+
+        const openButton = screen.getByTestId('sidebar-button');
+        openButton.focus();
+        fireEvent.click(openButton);
+
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.keyDown(dialog, { key: 'Escape' });
+
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+            expect(openButton).toHaveFocus();
+        });
+    });
 });

@@ -17,6 +17,7 @@ export const useSearchNavigation = (searchResults: Book[], clearSearch: () => vo
 
     const handleKeyDown = (e: KeyboardEvent) => {
         if (e.key === 'Escape') {
+            e.preventDefault();
             setIsDropdownVisible(false);
             setActiveIndex(-1);
         }
@@ -28,7 +29,11 @@ export const useSearchNavigation = (searchResults: Book[], clearSearch: () => vo
             } else if (e.key === 'ArrowUp') {
                 e.preventDefault();
                 setActiveIndex((prev) => (prev > 0 ? prev - 1 : prev));
-            } else if (e.key === 'Enter' && activeIndex !== -1) {
+            } else if (
+                e.key === 'Enter' &&
+                activeIndex >= 0 &&
+                activeIndex < searchResults.length
+            ) {
                 e.preventDefault();
                 const selectedBook = searchResults[activeIndex];
                 router.push(`/book/${selectedBook.id}`);

@@ -1,5 +1,5 @@
 import { BookCard } from '@/components/books/bookCard/BookCard';
-import { render, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { createBackendClient } from '@/utils/db/server';
 import { useCartActions, useCartState } from '@/providers/cart/utils/useCart';
 
@@ -49,14 +49,27 @@ jest.mock('@/providers/cart/utils/useCart', () => ({
     useCartActions: jest.fn(),
 }));
 
-const mockPush = jest.fn();
-jest.mock('next/navigation', () => ({
-    useRouter: () => ({
-        push: mockPush,
-        refresh: jest.fn(),
-        back: jest.fn(),
-    }),
-}));
+jest.mock('next/link', () => {
+    const MockLink = ({
+        children,
+        href,
+        ...props
+    }: {
+        children: React.ReactNode;
+        href: string;
+    }) => (
+        <a
+            href={href}
+            {...props}
+        >
+            {children}
+        </a>
+    );
+
+    MockLink.displayName = 'MockLink';
+
+    return MockLink;
+});
 
 describe('APP - BookCard', () => {
     const mockedCreateClient = createBackendClient as jest.MockedFunction<
@@ -105,14 +118,16 @@ describe('APP - BookCard', () => {
         expect(card).toHaveClass('opacity-90');
     });
 
-    it('Should navigate to book page on click', () => {
-        const { container } = render(<BookCard book={mockedBook} />);
+    it('renders the book content as a keyboard-accessible link outside the cart actions', () => {
+        render(<BookCard book={mockedBook} />);
 
-        const card = container.querySelector('.MuiCard-root');
-        expect(card).not.toBeNull();
-        if (card) {
-            fireEvent.click(card);
-            expect(mockPush).toHaveBeenCalledWith(`/book/${mockedBook.id}`);
-        }
+        const link = screen.getByRole('link', {
+            name: `View ${mockedBook.title} by ${mockedBook.author}`,
+        });
+        const article = screen.getByRole('article');
+
+        expect(link).toHaveAttribute('href', `/book/${mockedBook.id}`);
+        expect(article).toContainElement(link);
+        expect(link).not.toContainElement(screen.getByRole('button', { name: /cart/i }));
     });
 });
