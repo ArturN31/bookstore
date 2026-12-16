@@ -49,12 +49,6 @@ jest.mock('@/components/CartSidebar/CartItem/CartItem', () => ({
     ),
 }));
 
-jest.mock('@/components/CartSidebar/CartHeader', () => ({
-    CartHeader: ({ handleCloseCart }: { handleCloseCart: () => void }) => (
-        <button onClick={handleCloseCart}>Close Header</button>
-    ),
-}));
-
 jest.mock('@/components/CartSidebar/CartSummary', () => ({
     CartSummary: () => <div>Summary</div>,
 }));
@@ -116,6 +110,21 @@ describe('APP - CartSidebar', () => {
         expect(screen.getByText(/your cart is currently empty/i)).toBeInTheDocument();
     });
 
+    it('should name the cart dialog from its visible heading', () => {
+        mockUseCartState.mockReturnValue({
+            cartBooks: [],
+        } as unknown as ReturnType<typeof useCartState>);
+
+        render(
+            <CartSidebar
+                openCart={true}
+                setOpenCart={mockSetOpenCart}
+            />,
+        );
+
+        expect(screen.getByRole('dialog', { name: 'Your Cart' })).toBeInTheDocument();
+    });
+
     it('should render a list of items and separators when cart has books', () => {
         const mockBooks = [
             { id: '1', title: 'Book 1' },
@@ -150,7 +159,7 @@ describe('APP - CartSidebar', () => {
             />,
         );
 
-        fireEvent.click(screen.getByText('Close Header'));
+        fireEvent.click(screen.getByRole('button', { name: 'Close cart' }));
         expect(mockSetOpenCart).toHaveBeenCalledWith(false);
     });
 

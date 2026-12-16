@@ -41,6 +41,7 @@ export const CartSidebar = ({
         <div
             aria-modal="true"
             role="dialog"
+            aria-labelledby="cart-sidebar-title"
             className={`fixed top-0 right-0 z-50 flex h-full w-96 max-w-[90vw] flex-col border-l border-black bg-white transition-transform duration-1000 ease-in-out ${openCart ? 'translate-x-0' : 'translate-x-full'}`}
         >
             <CartHeader handleCloseCart={handleCloseCart} />
