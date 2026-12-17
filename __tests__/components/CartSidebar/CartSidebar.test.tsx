@@ -125,6 +125,27 @@ describe('APP - CartSidebar', () => {
         expect(screen.getByRole('dialog', { name: 'Your Cart' })).toBeInTheDocument();
     });
 
+    it('keeps the closed cart inert and hidden from the accessibility tree while preserving its exit transition', () => {
+        mockUseCartState.mockReturnValue({
+            cartBooks: [],
+        } as unknown as ReturnType<typeof useCartState>);
+
+        render(
+            <CartSidebar
+                openCart={false}
+                setOpenCart={mockSetOpenCart}
+            />,
+        );
+
+        const sidebar = screen.getByTestId('cart-sidebar');
+        expect(sidebar).toHaveAttribute('aria-hidden', 'true');
+        expect(sidebar).toHaveAttribute('inert');
+        expect(sidebar).not.toHaveAttribute('role', 'dialog');
+        expect(sidebar).toHaveClass('translate-x-full');
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Close cart' })).not.toBeInTheDocument();
+    });
+
     it('should render a list of items and separators when cart has books', () => {
         const mockBooks = [
             { id: '1', title: 'Book 1' },
@@ -148,19 +169,34 @@ describe('APP - CartSidebar', () => {
         expect(separators).toHaveLength(1);
     });
 
-    it('should call setOpenCart(false) via handleCloseCart', () => {
+    it('should blur focus from the cart before closing it', () => {
         mockUseCartState.mockReturnValue({
             cartBooks: [],
         } as unknown as ReturnType<typeof useCartState>);
-        render(
+        const { rerender } = render(
             <CartSidebar
                 openCart={true}
                 setOpenCart={mockSetOpenCart}
             />,
         );
 
-        fireEvent.click(screen.getByRole('button', { name: 'Close cart' }));
+        const closeButton = screen.getByRole('button', { name: 'Close cart' });
+        closeButton.focus();
+        expect(closeButton).toHaveFocus();
+
+        fireEvent.click(closeButton);
         expect(mockSetOpenCart).toHaveBeenCalledWith(false);
+        expect(closeButton).not.toHaveFocus();
+
+        rerender(
+            <CartSidebar
+                openCart={false}
+                setOpenCart={mockSetOpenCart}
+            />,
+        );
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(screen.getByTestId('cart-sidebar')).toHaveAttribute('inert');
     });
 
     it('should navigate to checkout when proceed button is clicked', () => {

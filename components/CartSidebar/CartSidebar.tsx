@@ -1,6 +1,6 @@
 'use client';
 
-import { Dispatch, SetStateAction, useSyncExternalStore } from 'react';
+import { Dispatch, SetStateAction, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { CartSummary } from '@/components/CartSidebar/CartSummary';
 import { CartHeader } from '@/components/CartSidebar/CartHeader';
@@ -19,6 +19,7 @@ export const CartSidebar = ({
 }) => {
     const router = useRouter();
     const { cartBooks } = useCartState();
+    const sidebarRef = useRef<HTMLDivElement>(null);
 
     const mounted = useSyncExternalStore(
         () => () => {},
@@ -26,7 +27,13 @@ export const CartSidebar = ({
         () => false,
     );
 
-    const handleCloseCart = () => setOpenCart(false);
+    const handleCloseCart = () => {
+        const activeElement = document.activeElement;
+        if (activeElement instanceof HTMLElement && sidebarRef.current?.contains(activeElement)) {
+            activeElement.blur();
+        }
+        setOpenCart(false);
+    };
 
     const isCartEmpty = !cartBooks || cartBooks.length === 0;
 
@@ -39,9 +46,13 @@ export const CartSidebar = ({
 
     return createPortal(
         <div
-            aria-modal="true"
-            role="dialog"
-            aria-labelledby="cart-sidebar-title"
+            ref={sidebarRef}
+            data-testid="cart-sidebar"
+            aria-hidden={!openCart}
+            aria-modal={openCart ? true : undefined}
+            role={openCart ? 'dialog' : undefined}
+            aria-labelledby={openCart ? 'cart-sidebar-title' : undefined}
+            inert={!openCart}
             className={`fixed top-0 right-0 z-50 flex h-full w-96 max-w-[90vw] flex-col border-l border-black bg-white transition-transform duration-1000 ease-in-out ${openCart ? 'translate-x-0' : 'translate-x-full'}`}
         >
             <CartHeader handleCloseCart={handleCloseCart} />
