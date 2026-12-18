@@ -1,7 +1,7 @@
 import { CartSidebar } from '@/components/CartSidebar/CartSidebar';
 import { useCartState } from '@/providers/cart/utils/useCart';
 import { useUserState } from '@/providers/user/utils/useUser';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useRouter } from 'next/navigation';
 import * as React from 'react';
 
@@ -123,6 +123,61 @@ describe('APP - CartSidebar', () => {
         );
 
         expect(screen.getByRole('dialog', { name: 'Your Cart' })).toBeInTheDocument();
+    });
+
+    it('sets initial focus, supports Escape, traps Tab, and restores focus to the trigger', async () => {
+        mockUseCartState.mockReturnValue({
+            cartBooks: [],
+        } as unknown as ReturnType<typeof useCartState>);
+
+        const trigger = document.createElement('button');
+        trigger.textContent = 'Open cart';
+        document.body.appendChild(trigger);
+        const triggerRef = { current: trigger };
+
+        render(
+            <CartSidebar
+                openCart={true}
+                setOpenCart={mockSetOpenCart}
+                triggerRef={triggerRef}
+            />,
+        );
+
+        const closeButton = screen.getByRole('button', { name: 'Close cart' });
+        await waitFor(() => expect(closeButton).toHaveFocus());
+
+        fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+        expect(closeButton).toHaveFocus();
+
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(mockSetOpenCart).toHaveBeenCalledWith(false);
+        expect(trigger).toHaveFocus();
+
+        trigger.remove();
+    });
+
+    it('closes the cart from the backdrop and restores trigger focus', () => {
+        mockUseCartState.mockReturnValue({
+            cartBooks: [],
+        } as unknown as ReturnType<typeof useCartState>);
+
+        const trigger = document.createElement('button');
+        document.body.appendChild(trigger);
+        const triggerRef = { current: trigger };
+
+        render(
+            <CartSidebar
+                openCart={true}
+                setOpenCart={mockSetOpenCart}
+                triggerRef={triggerRef}
+            />,
+        );
+
+        fireEvent.click(screen.getByTestId('cart-backdrop'));
+
+        expect(mockSetOpenCart).toHaveBeenCalledWith(false);
+        expect(trigger).toHaveFocus();
+        trigger.remove();
     });
 
     it('keeps the closed cart inert and hidden from the accessibility tree while preserving its exit transition', () => {

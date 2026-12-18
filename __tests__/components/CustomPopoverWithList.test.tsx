@@ -74,6 +74,26 @@ describe('Custom Popover With List', () => {
         expect(popover).toHaveTextContent(expectedListItems[0]);
     });
 
+    it('uses pointer hover styling separately from keyboard focus styling', () => {
+        render(
+            <CustomPopoverWithList
+                btnText="Format"
+                btnIcon={undefined}
+                listToRender={expectedListItems}
+                listIcons={undefined}
+                message={undefined}
+                listItemOnClick={mockListItemOnClick}
+            />,
+        );
+
+        fireEvent.click(screen.getByTestId('popover-format-btn'));
+
+        const firstItem = screen.getByRole('menuitem', { name: 'Audiobook' });
+        expect(firstItem).toHaveClass('hover:!bg-[#383e44]');
+        expect(firstItem).toHaveClass('focus-visible:bg-[#383e44]');
+        expect(firstItem).not.toHaveClass('focus:bg-[#383e44]');
+    });
+
     it('Should close popover on body click', async () => {
         render(
             <CustomPopoverWithList

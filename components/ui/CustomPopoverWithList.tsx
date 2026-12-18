@@ -155,7 +155,7 @@ export const CustomPopoverWithList = ({
                                 listItemOnClick(listItem);
                                 handleClose();
                             }}
-                            className="hover:border-yellow focus:ring-yellow flex w-full cursor-pointer items-center justify-between rounded-md border-l-4 border-transparent px-3 py-3 text-sm font-medium text-[#364153] capitalize transition-all duration-150 hover:border-l-4 hover:bg-[#383e44] hover:text-white focus:bg-[#383e44] focus:text-white focus:ring-2 focus:outline-none"
+                            className="flex w-full cursor-pointer items-center justify-between rounded-md border-l-4 border-transparent px-3 py-3 text-sm font-medium text-[#364153] capitalize transition-all duration-150 hover:border-l-4 hover:!border-yellow hover:!bg-[#383e44] hover:!text-white focus-visible:border-yellow focus-visible:bg-[#383e44] focus-visible:text-white focus-visible:ring-2 focus-visible:ring-yellow focus-visible:outline-none"
                         >
                             <span>{listItem}</span>
                             {listIcons && listIcons[index] && (

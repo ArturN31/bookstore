@@ -34,5 +34,7 @@ describe('layout - UserNavbar', () => {
 
         const cartButton = screen.getByTestId('cart-button');
         fireEvent.click(cartButton);
+        expect(cartButton).toHaveAttribute('aria-expanded', 'true');
+        expect(cartButton).toHaveAttribute('aria-controls', 'cart-sidebar-dialog');
     });
 });

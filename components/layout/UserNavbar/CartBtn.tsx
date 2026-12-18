@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import ShoppingCartOutlinedIcon from '@mui/icons-material/ShoppingCartOutlined';
 import { CartSidebar } from '@/components/CartSidebar/CartSidebar';
 import { useCartState } from '@/providers/cart/utils/useCart';
@@ -9,6 +9,7 @@ import { IconButton, Badge } from '@mui/material';
 export const CartBtn = () => {
     const [openCart, setOpenCart] = useState(false);
     const { cartBooksAmount } = useCartState();
+    const cartButtonRef = useRef<HTMLButtonElement>(null);
 
     const handleCartVisibility = () => setOpenCart(!openCart);
 
@@ -17,9 +18,12 @@ export const CartBtn = () => {
     return (
         <>
             <IconButton
+                ref={cartButtonRef}
                 data-testid="cart-button"
                 onClick={handleCartVisibility}
                 aria-label={cartButtonLabel}
+                aria-expanded={openCart}
+                aria-controls={openCart ? 'cart-sidebar-dialog' : undefined}
                 sx={{
                     boxShadow: '0 4px 6px -1px black',
                     borderRadius: '50%',
@@ -59,6 +63,7 @@ export const CartBtn = () => {
             <CartSidebar
                 openCart={openCart}
                 setOpenCart={setOpenCart}
+                triggerRef={cartButtonRef}
             />
         </>
     );
