@@ -24,10 +24,12 @@ export const CustomPopoverWithList = ({
 }: ButtonContent) => {
     const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
     const [focusedIndex, setFocusedIndex] = useState(0);
+    const [showFocusedHighlight, setShowFocusedHighlight] = useState(false);
     const menuItemsRef = useRef<Array<HTMLButtonElement | null>>([]);
     const triggerRef = useRef<HTMLButtonElement | null>(null);
 
     const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+        setShowFocusedHighlight(false);
         setFocusedIndex(0);
         triggerRef.current = event.currentTarget;
         setAnchorEl(event.currentTarget);
@@ -39,6 +41,7 @@ export const CustomPopoverWithList = ({
         event.preventDefault();
         const lastIndex = Math.max((listToRender?.length ?? 0) - 1, 0);
         const nextFocusedIndex = event.key === 'ArrowUp' ? lastIndex : 0;
+        setShowFocusedHighlight(true);
         setFocusedIndex(nextFocusedIndex);
         triggerRef.current = event.currentTarget;
         setAnchorEl(event.currentTarget);
@@ -75,6 +78,7 @@ export const CustomPopoverWithList = ({
 
         if (nextIndex !== undefined) {
             event.preventDefault();
+            setShowFocusedHighlight(true);
             setFocusedIndex(nextIndex);
             items[nextIndex].focus();
         }
@@ -134,7 +138,10 @@ export const CustomPopoverWithList = ({
                         },
                     },
                     transition: {
-                        onEntered: () => menuItemsRef.current[focusedIndex]?.focus(),
+                        onEntered: () => {
+                            setShowFocusedHighlight(true);
+                            menuItemsRef.current[focusedIndex]?.focus();
+                        },
                         onExited: () => triggerRef.current?.focus(),
                     },
                 }}
@@ -155,7 +162,12 @@ export const CustomPopoverWithList = ({
                                 listItemOnClick(listItem);
                                 handleClose();
                             }}
-                            className="flex w-full cursor-pointer items-center justify-between rounded-md border-l-4 border-transparent px-3 py-3 text-sm font-medium text-[#364153] capitalize transition-all duration-150 hover:border-l-4 hover:!border-yellow hover:!bg-[#383e44] hover:!text-white focus-visible:border-yellow focus-visible:bg-[#383e44] focus-visible:text-white focus-visible:ring-2 focus-visible:ring-yellow focus-visible:outline-none"
+                            onMouseEnter={() => setShowFocusedHighlight(false)}
+                            className={`hover:border-yellow! hover:bg-gunmetal! flex w-full cursor-pointer items-center justify-between rounded-md border-l-4 border-transparent px-3 py-3 text-sm font-medium text-[#364153] capitalize transition-all duration-150 hover:border-l-4 hover:text-white! focus-visible:outline-none ${
+                                showFocusedHighlight && index === focusedIndex
+                                    ? 'border-yellow ring-yellow bg-gunmetal! text-white! ring-2'
+                                    : ''
+                            }`}
                         >
                             <span>{listItem}</span>
                             {listIcons && listIcons[index] && (

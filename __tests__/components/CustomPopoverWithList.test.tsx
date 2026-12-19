@@ -74,7 +74,7 @@ describe('Custom Popover With List', () => {
         expect(popover).toHaveTextContent(expectedListItems[0]);
     });
 
-    it('uses pointer hover styling separately from keyboard focus styling', () => {
+    it('highlights the focused item and lets pointer hover take over', async () => {
         render(
             <CustomPopoverWithList
                 btnText="Format"
@@ -89,9 +89,10 @@ describe('Custom Popover With List', () => {
         fireEvent.click(screen.getByTestId('popover-format-btn'));
 
         const firstItem = screen.getByRole('menuitem', { name: 'Audiobook' });
-        expect(firstItem).toHaveClass('hover:!bg-[#383e44]');
-        expect(firstItem).toHaveClass('focus-visible:bg-[#383e44]');
-        expect(firstItem).not.toHaveClass('focus:bg-[#383e44]');
+        expect(firstItem).toHaveClass('hover:bg-gunmetal!');
+        expect(firstItem).not.toHaveClass('focus-visible:bg-gunmetal');
+        expect(firstItem).not.toHaveClass('focus:bg-gunmetal');
+        await waitFor(() => expect(firstItem).toHaveClass('bg-gunmetal!'));
     });
 
     it('Should close popover on body click', async () => {
@@ -318,13 +319,20 @@ describe('Custom Popover With List', () => {
         const menu = screen.getByRole('menu');
 
         await waitFor(() => expect(firstItem).toHaveFocus());
+        expect(firstItem).toHaveClass('bg-gunmetal!');
         expect(menu).toHaveAttribute('aria-labelledby', trigger.id);
         expect(trigger).toHaveAttribute('aria-controls', menu.id);
         fireEvent.keyDown(firstItem, { key: 'ArrowDown' });
         expect(secondItem).toHaveFocus();
+        expect(secondItem).toHaveClass('bg-gunmetal!');
+        expect(firstItem).not.toHaveClass('bg-gunmetal!');
 
+        fireEvent.mouseEnter(secondItem);
+        expect(firstItem).not.toHaveClass('bg-gunmetal!');
+        expect(secondItem).not.toHaveClass('bg-gunmetal!');
         fireEvent.keyDown(secondItem, { key: 'End' });
         expect(lastItem).toHaveFocus();
+        expect(lastItem).toHaveClass('bg-gunmetal!');
 
         fireEvent.keyDown(lastItem, { key: 'Home' });
         expect(firstItem).toHaveFocus();
