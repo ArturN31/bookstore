@@ -12,21 +12,21 @@ This repository is an application project, not a claim that a fully operated ret
 
 **Status:** Feature-rich bookstore prototype with production deployment-readiness work verified. On December 13, 2026, ESLint and the Next.js production build/type check passed. The full Jest result for this documentation refresh is recorded in [Verification Snapshot](#verification-snapshot); local tests do not certify live payment or every production integration.
 **Checkout recovery:** PR #145 is complete. PR 3's ownership-policy migration, trusted client-IP configuration, production hostname, and scheduled reconciliation are verified and documented in [Deployment Readiness (PR 3)](#deployment-readiness-pr-3). Automated cron alerting was explicitly deferred for this personal project. One paid test order remains in production; see [Checkout Boundary](#checkout-boundary) before repeating the test.
-**Audit snapshot:** December 13, 2026. This documentation reflects the workspace and recorded production verification; no commit/branch identifier is asserted.
+**Audit snapshot:** December 19, 2026. This documentation reflects the workspace and recorded production verification; no commit/branch identifier is asserted.
 
 ### Verification Snapshot
 
 | Check | Result |
 | :--- | :--- |
-| Jest suites / tests / snapshots | December 13 full run did not complete; stopped after more than 14 minutes without a summary |
-| Coverage | `jest.config.ts` selects a subset of source paths and applies thresholds of 99% branches, 95% functions, and 90% statements/lines; this is not whole-repository coverage |
+| Jest suites / tests / snapshots | December 19 full run: 256 / 256 suites, 2,012 / 2,012 tests, and 1 / 1 snapshot passed |
+| Coverage | 100% statements, branches, functions, and lines across all files selected by `collectCoverageFrom` in `jest.config.ts`; global thresholds enforce 100% for each metric |
 | ESLint | Passed on December 13, 2026 |
 | Production build | Passed on December 13, 2026; TypeScript verification and route generation completed |
 | Pull-request CI | Separate workflows run Jest, ESLint, production build, local migration reset, and local Supabase integration suites |
 | Local Supabase integration | Ownership-RLS suite passed 2/2 during PR 3 verification; additional integration suites run in CI against local Supabase |
 | Live Stripe / browser E2E verification | Production Stripe test-mode failure→retry→success was verified as described below; no general browser E2E suite is configured |
 
-The coverage collection is defined in [jest.config.ts](jest.config.ts). It does not represent all deployment, infrastructure, excluded source, or external-service behavior. Unit/component tests primarily mock Supabase, Stripe, and framework boundaries; passing tests do not establish live payment or database correctness. The December 13 full Jest run emitted repeated `TypeError: (0, _headers.headers) is not a function` diagnostics when the filtering provider called `getAppClientIp` in JSDOM. The run remained active for more than 14 minutes and was stopped without a final suite or coverage summary. This is a test-harness issue to isolate; do not report the run as passing or infer that the diagnostics establish a production request failure.
+Coverage is limited to the source files selected by [jest.config.ts](jest.config.ts): app routes/pages except `app/layout.tsx` and CSS, components, data, providers, hooks, selected error/security utilities, and `safeSupabaseQuery`. It does not cover every repository source file, deployment/infrastructure code, or external-service behavior. Unit/component tests primarily mock Supabase, Stripe, and framework boundaries; passing tests do not establish live payment or database correctness. The December 19 Jest run completed successfully but still logged a JSDOM `TypeError: (0, _headers.headers) is not a function` diagnostic from the filtering-provider test path. Treat that as a test-environment diagnostic, not evidence of a production request failure.
 
 ### Lighthouse Benchmark
 
@@ -307,9 +307,9 @@ The local Supabase integration suites cover privacy behavior, commerce RPC role 
 
 ### Current Coverage
 
-The last recorded completed full Jest run is historical: November 20, 2026, with 254 suites, 1,957 tests, and one snapshot. The December 13, 2026 full coverage run did not complete and therefore produced no current count or usable coverage summary. The configured V8 report applies only to the paths included by [jest.config.ts](jest.config.ts); the config's minimum thresholds are 99% branches, 95% functions, and 90% statements/lines.
+The December 19, 2026 full Jest run passed all 256 suites, 2,012 tests, and one snapshot. The configured V8 report measured 100% statements, branches, functions, and lines for the files selected in [jest.config.ts](jest.config.ts), with each global threshold set to 100%. These figures do not represent source files excluded by that configuration or live integrations.
 
-The percentage excludes source and behavior outside the configured collection. It does not cover all route/deployment boundaries, CSS, live Supabase/Stripe interactions, environment configuration, or customer journeys in a browser. Coverage is a regression measure, not proof of system correctness.
+The percentages exclude source and behavior outside the configured collection. They do not cover all route/deployment boundaries, CSS, live Supabase/Stripe interactions, environment configuration, or customer journeys in a browser. Coverage is a regression measure, not proof of system correctness.
 
 ### Verification Commands
 
@@ -784,6 +784,6 @@ Faker-generated related data supports UI development and test setup. Full reset 
 
 ## Conclusion
 
-The workspace provides a broad bookstore prototype with domain-oriented code, 14 migration files, database-backed webhook idempotency, atomic discount reservation, and a substantial Jest suite. PR 3's ownership-RLS correction is applied to production and its migration/policy state was checked read-only; the test suite verifies mutation behavior against disposable local Supabase. December 13, 2026 lint and production-build/type checks passed. Refer to [Verification Snapshot](#verification-snapshot) for the full Jest run result and its scope.
+The workspace provides a broad bookstore prototype with domain-oriented code, 14 migration files, database-backed webhook idempotency, atomic discount reservation, and a substantial Jest suite. PR 3's ownership-RLS correction is applied to production and its migration/policy state was checked read-only; the test suite verifies mutation behavior against disposable local Supabase. December 13, 2026 lint and production-build/type checks passed. The December 19 full Jest run passed with 100% coverage in all four configured metrics; refer to [Verification Snapshot](#verification-snapshot) for counts and scope.
 
 The project has verified test-mode checkout recovery, a production HTTPS hostname, and an unattended daily reconciliation invocation. This does not certify live-mode payments, tax/shipping compliance, complete accessibility, or commercial production operations. The next highest-value work is reconciliation alerting/backlog visibility, a browser E2E suite, CSP hardening, runtime validation of RPC/external data, and a full accessibility assessment. The personal-project DevTools console remains development-only, service-role privileged, and destructive by design.

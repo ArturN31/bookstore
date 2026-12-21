@@ -156,6 +156,74 @@ describe('APP - CartSidebar', () => {
         trigger.remove();
     });
 
+    it('wraps forward Tab focus and restores focus when it escapes the dialog', async () => {
+        mockUseCartState.mockReturnValue({
+            cartBooks: [],
+        } as unknown as ReturnType<typeof useCartState>);
+
+        const outsideButton = document.createElement('button');
+        document.body.appendChild(outsideButton);
+
+        render(
+            <CartSidebar
+                openCart={true}
+                setOpenCart={mockSetOpenCart}
+            />,
+        );
+
+        const closeButton = screen.getByRole('button', { name: 'Close cart' });
+        await waitFor(() => expect(closeButton).toHaveFocus());
+
+        const nonTabEvent = new KeyboardEvent('keydown', {
+            key: 'ArrowRight',
+            bubbles: true,
+            cancelable: true,
+        });
+        document.dispatchEvent(nonTabEvent);
+        expect(nonTabEvent.defaultPrevented).toBe(false);
+
+        const tabEvent = new KeyboardEvent('keydown', {
+            key: 'Tab',
+            bubbles: true,
+            cancelable: true,
+        });
+        document.dispatchEvent(tabEvent);
+        expect(tabEvent.defaultPrevented).toBe(true);
+        expect(closeButton).toHaveFocus();
+
+        outsideButton.focus();
+        expect(closeButton).toHaveFocus();
+        outsideButton.remove();
+    });
+
+    it('prevents Tab from escaping when the open dialog has no focusable elements', async () => {
+        mockUseCartState.mockReturnValue({
+            cartBooks: [],
+        } as unknown as ReturnType<typeof useCartState>);
+
+        render(
+            <CartSidebar
+                openCart={true}
+                setOpenCart={mockSetOpenCart}
+            />,
+        );
+
+        const sidebar = screen.getByTestId('cart-sidebar');
+        const querySelectorAll = jest
+            .spyOn(sidebar, 'querySelectorAll')
+            .mockReturnValue([] as unknown as NodeListOf<HTMLElement>);
+        const tabEvent = new KeyboardEvent('keydown', {
+            key: 'Tab',
+            bubbles: true,
+            cancelable: true,
+        });
+
+        document.dispatchEvent(tabEvent);
+
+        expect(tabEvent.defaultPrevented).toBe(true);
+        querySelectorAll.mockRestore();
+    });
+
     it('closes the cart from the backdrop and restores trigger focus', () => {
         mockUseCartState.mockReturnValue({
             cartBooks: [],

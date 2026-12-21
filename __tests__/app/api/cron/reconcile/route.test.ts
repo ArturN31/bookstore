@@ -820,7 +820,7 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         );
     });
 
-    it('does not count an unsuccessful RPC result as a processed unmatched event', async () => {
+    it('reports malformed and unsuccessful RPC results without counting events', async () => {
         const mockOrdersSelect = jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
                 not: jest.fn().mockReturnValue({
@@ -837,6 +837,18 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
                         data: [
                             {
                                 event_id: 'evt_unprocessed',
+                                event_type: 'payment_intent.succeeded',
+                                created_at: new Date().toISOString(),
+                                status: 'order_not_found',
+                            },
+                            {
+                                event_id: 'evt_rpc_without_error',
+                                event_type: 'payment_intent.succeeded',
+                                created_at: new Date().toISOString(),
+                                status: 'order_not_found',
+                            },
+                            {
+                                event_id: 'evt_invalid_rpc',
                                 event_type: 'payment_intent.succeeded',
                                 created_at: new Date().toISOString(),
                                 status: 'order_not_found',
@@ -866,15 +878,21 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
             if (table === 'webhook_events') return { select: mockEventsSelect };
             return {};
         });
-        jest.mocked(stripe.events.retrieve).mockResolvedValue({
-            id: 'evt_unprocessed',
-            type: 'payment_intent.succeeded',
-            data: { object: { id: 'pi_matched' } },
-        } as unknown as Awaited<ReturnType<typeof stripe.events.retrieve>>);
-        mockSupabase.rpc.mockResolvedValue({
-            data: { success: false, error: 'INVALID_STATE_TRANSITION' },
-            error: null,
-        });
+        jest.mocked(stripe.events.retrieve).mockImplementation(
+            async (eventId) =>
+                ({
+                    id: eventId,
+                    type: 'payment_intent.succeeded',
+                    data: { object: { id: 'pi_matched' } },
+                }) as unknown as Awaited<ReturnType<typeof stripe.events.retrieve>>,
+        );
+        mockSupabase.rpc
+            .mockResolvedValueOnce({
+                data: { success: false, error: 'INVALID_STATE_TRANSITION' },
+                error: null,
+            })
+            .mockResolvedValueOnce({ data: { success: false }, error: null })
+            .mockResolvedValueOnce({ data: null, error: null });
 
         const response = await GET(createRequest('Bearer test_cron_secret'));
         const json = (await response.json()) as {
@@ -887,6 +905,12 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
         expect(json.summary.processedUnmatchedEvents).toBe(0);
         expect(json.summary.errors).toContain(
             'Event evt_unprocessed RPC error: INVALID_STATE_TRANSITION',
+        );
+        expect(json.summary.errors).toContain(
+            'Event evt_rpc_without_error RPC error: RPC returned an unsuccessful result.',
+        );
+        expect(json.summary.errors).toContain(
+            'Event evt_invalid_rpc RPC error: RPC returned an invalid result.',
         );
     });
 
@@ -929,9 +953,7 @@ describe('Reconciliation Cron API Route - Comprehensive Suite', () => {
 
         const mockOrderMatchSelect = jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
-                maybeSingle: jest
-                    .fn()
-                    .mockResolvedValue({ data: { id: 'ord_123' }, error: null }),
+                maybeSingle: jest.fn().mockResolvedValue({ data: { id: 'ord_123' }, error: null }),
             }),
         });
 

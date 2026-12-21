@@ -206,4 +206,21 @@ describe('layout - UserNavbar - SearchBar - SearchOutput', () => {
         expect(mockOnClose).toHaveBeenCalledTimes(1);
         expect(mockRouterPush).toHaveBeenCalledWith(`/book/${mockBooks[0].id}`);
     });
+
+    it('prevents mousedown on a suggestion from moving focus before selection', () => {
+        render(
+            <SearchOutput
+                books={mockBooks}
+                errorMessage={null}
+                onClose={mockOnClose}
+                activeIndex={0}
+                isLoading={false}
+            />,
+        );
+
+        const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        screen.getByRole('option', { name: mockBooks[0].title }).dispatchEvent(event);
+
+        expect(event.defaultPrevented).toBe(true);
+    });
 });

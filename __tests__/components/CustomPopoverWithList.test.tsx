@@ -95,6 +95,51 @@ describe('Custom Popover With List', () => {
         await waitFor(() => expect(firstItem).toHaveClass('bg-gunmetal!'));
     });
 
+    it('ignores unrelated trigger keys and safely handles an empty menu', async () => {
+        render(
+            <CustomPopoverWithList
+                btnText="Format"
+                btnIcon={undefined}
+                listToRender={undefined}
+                listIcons={undefined}
+                message={undefined}
+                listItemOnClick={mockListItemOnClick}
+            />,
+        );
+
+        const trigger = screen.getByTestId('popover-format-btn');
+        fireEvent.keyDown(trigger, { key: 'Enter' });
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+        fireEvent.click(trigger);
+        const menu = await screen.findByRole('menu');
+        fireEvent.keyDown(menu, { key: 'ArrowDown' });
+        expect(menu).toBeInTheDocument();
+        expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+
+        fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+        expect(menu).toBeInTheDocument();
+    });
+
+    it('opens on the last option when ArrowUp is pressed on the trigger', async () => {
+        render(
+            <CustomPopoverWithList
+                btnText="Format"
+                btnIcon={undefined}
+                listToRender={expectedListItems}
+                listIcons={undefined}
+                message={undefined}
+                listItemOnClick={mockListItemOnClick}
+            />,
+        );
+
+        fireEvent.keyDown(screen.getByTestId('popover-format-btn'), { key: 'ArrowUp' });
+
+        const lastItem = await screen.findByRole('menuitem', { name: 'Paperback' });
+        await waitFor(() => expect(lastItem).toHaveFocus());
+        expect(lastItem).toHaveClass('bg-gunmetal!');
+    });
+
     it('Should close popover on body click', async () => {
         render(
             <CustomPopoverWithList
@@ -322,10 +367,20 @@ describe('Custom Popover With List', () => {
         expect(firstItem).toHaveClass('bg-gunmetal!');
         expect(menu).toHaveAttribute('aria-labelledby', trigger.id);
         expect(trigger).toHaveAttribute('aria-controls', menu.id);
+        trigger.focus();
+        fireEvent.keyDown(menu, { key: 'ArrowDown' });
+        expect(firstItem).toHaveFocus();
+
         fireEvent.keyDown(firstItem, { key: 'ArrowDown' });
         expect(secondItem).toHaveFocus();
         expect(secondItem).toHaveClass('bg-gunmetal!');
         expect(firstItem).not.toHaveClass('bg-gunmetal!');
+
+        fireEvent.keyDown(secondItem, { key: 'ArrowUp' });
+        expect(firstItem).toHaveFocus();
+        trigger.focus();
+        fireEvent.keyDown(menu, { key: 'ArrowUp' });
+        expect(lastItem).toHaveFocus();
 
         fireEvent.mouseEnter(secondItem);
         expect(firstItem).not.toHaveClass('bg-gunmetal!');

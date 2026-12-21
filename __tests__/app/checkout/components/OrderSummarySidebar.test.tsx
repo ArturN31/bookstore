@@ -115,6 +115,20 @@ describe('OrderSummarySidebar', () => {
         expect(submitBtn).toBeDisabled();
     });
 
+    it('shows the pending payment notice and retry action when payment is pending', () => {
+        render(
+            <OrderSummarySidebar
+                {...defaultProps}
+                hasPendingPayment
+            />,
+        );
+
+        expect(
+            screen.getByText(/this order is reserved while you retry payment/i),
+        ).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /retry payment £45\.99/i })).toBeInTheDocument();
+    });
+
     it('handles items with invalid or zero price fallback safely', () => {
         const itemWithInvalidPrice: readonly CartItem[] = [
             {

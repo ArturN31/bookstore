@@ -93,4 +93,35 @@ describe('ShippingAddressSection', () => {
 
         expect(screen.getByText(`Address incomplete (${customerEmail})`)).toBeInTheDocument();
     });
+
+    it('shows a disabled Change or Add Address control when address editing is unavailable', () => {
+        const completeProfile = {
+            first_name: 'John',
+            last_name: 'Doe',
+            street_address: '123 High Street',
+            city: 'Edinburgh',
+            postcode: 'EH1 1AA',
+        };
+        const { rerender } = render(
+            <ShippingAddressSection
+                customerEmail={customerEmail}
+                initialProfile={completeProfile}
+                disabled
+            />,
+        );
+
+        expect(screen.getByText('Change')).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.queryByRole('link')).not.toBeInTheDocument();
+
+        rerender(
+            <ShippingAddressSection
+                customerEmail={customerEmail}
+                initialProfile={null}
+                disabled
+            />,
+        );
+
+        expect(screen.getByText('Add Address')).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
 });
